@@ -5,260 +5,427 @@
   <title>Aisle Sign Tool</title>
   <meta name="viewport" content="width=device-width,initial-scale=1" />
 
-
-  <!-- Libraries -->
-  <script src="https://cdn.jsdelivr.net/npm/pizzip@3.1.6/dist/pizzip.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
-  <style>
-    .progressWrap { margin-top: 16px; background: rgba(255,255,255,0.06); border-radius: 8px; padding: 10px; }
-    .progressBar { width: 100%; height: 16px; background: rgba(0,0,0,0.08); border-radius: 8px; overflow: hidden; position: relative; }
-    .progressFill { height: 100%; width: 0%; background: linear-gradient(90deg,#00ffb3,#00aaff); border-radius: 8px; transition: width 300ms ease; }
-    .progressLabel { margin-top: 8px; font-size: 13px; color: #eaf6ff; display: block; }
-    .signBlock { border-top: 1px solid rgba(255,255,255,0.18); margin-top: 16px; padding-top: 4px; }
-    .signBlock:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
-    .signHead { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; }
-    .signHead .signTitle { font-weight: 600; color: #fff; }
-    .removeBtn { margin-top: 0; padding: 6px 10px; font-size: 13px; }
-  </style>
   <link rel="stylesheet" href="site.css" />
   <script src="nav.js" defer></script>
+  <script src="shared.js" defer></script>
+
+  <style>
+    .signBlock {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 8px;
+      padding: 14px 16px;
+      margin-top: 14px;
+    }
+    .signBlock:first-child { margin-top: 8px; }
+    .signHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .signHead .signTitle { font-weight: 700; color: #fff; font-size: 1rem; }
+    .signActions { display: flex; gap: 8px; }
+    .line-counter {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 6px;
+      font-size: 0.85rem;
+      color: var(--muted-on-brand);
+    }
+    .line-counter.over-limit {
+      color: #fde68a;
+      font-weight: 700;
+    }
+  </style>
 </head>
 <body>
-
-
-
   <div class="wrap">
     <h1>Aisle Sign Tool</h1>
     <p class="hint">
-      Create one or more aisle signs. Choose a template, type the aisle name, and list your details one per line.
-      Click <strong>Generate Signs</strong> to download them.
+      Create one or more aisle signs. Choose a template, type the aisle name, and list your details one per line (up to 17 lines per sign).
     </p>
 
     <div id="signs"></div>
 
     <div class="row">
-      <button id="addBtn" type="button">+ Add another sign</button>
+      <button id="addBtn" type="button" class="secondary">+ Add another sign</button>
+      <button id="clearBtn" type="button" class="secondary">Reset All</button>
     </div>
+
+    <label for="outputMode">Output Format</label>
+    <select id="outputMode">
+      <option value="individual" selected>Individual .docx files (ZIP when 2+ signs)</option>
+      <option value="combined">Combined multi-page .docx per template style (faster printing)</option>
+    </select>
 
     <div class="row">
-      <button id="runBtn">Generate Signs</button>
+      <button id="runBtn" class="primary">Generate Signs</button>
     </div>
 
-    <div class="progressWrap" aria-hidden="false">
+    <div class="progressWrap">
       <div class="progressBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
         <div id="progressFill" class="progressFill"></div>
       </div>
-      <div id="progressLabel" class="progressLabel">Idle</div>
+      <span id="progressLabel" class="progressLabel">Idle</span>
     </div>
 
-    <div id="status" class="small"></div>
+    <div id="status" class="status"></div>
   </div>
 
-  <!-- One sign block, cloned for each sign -->
   <template id="signTemplate">
     <div class="signBlock">
       <div class="signHead">
-        <strong class="signTitle">Sign</strong>
-        <button type="button" class="removeBtn">Remove</button>
+        <strong class="signTitle">Sign 1</strong>
+        <div class="signActions">
+          <button type="button" class="secondary small-btn dupBtn">Duplicate</button>
+          <button type="button" class="secondary small-btn removeBtn">Remove</button>
+        </div>
       </div>
 
-      <label>Template</label>
-      <select class="tpl">
-        <option value="beakers">Beakers</option>
-        <option value="hands">Hands</option>
-      </select>
+      <div class="row">
+        <label>Template
+          <select class="tpl">
+            <option value="beakers">Beakers</option>
+            <option value="hands">Hands</option>
+          </select>
+        </label>
+        <label>Aisle Name
+          <input class="aisle" type="text" placeholder="e.g. Row 1" />
+        </label>
+      </div>
 
-      <label>Aisle Name</label>
-      <input class="aisle" type="text" placeholder="e.g. Row 1" />
-
-      <label>Items (one per line, max 17 lines)</label>
+      <label>Items <span class="label-note">(one per line, max 17 lines)</span></label>
       <textarea class="items" placeholder="Bottles&#10;Flasks&#10;PPE"></textarea>
+      <div class="line-counter">
+        <span class="countText">0 / 17 lines</span>
+        <span class="limitWarn"></span>
+      </div>
     </div>
   </template>
 
   <script>
-    /* ---------- Template files (upload these next to this page) ---------- */
-    const TEMPLATES = {
-      beakers: 'aisle-beakers.docx',
-      hands: 'aisle-hands.docx'
-    };
-    const tplCache = {};
+    window.addEventListener('DOMContentLoaded', function () {
+      var Shared = window.ImpShared;
+      var W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+      var MAX_LINES = 17;
 
-    /* ---------- Utilities ---------- */
-    function xmlEscape(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
-    function sanitizeFilename(s){ return String(s||'').replace(/[\/\\?%*:|"<>]/g,'_').replace(/\s+/g,' ').trim().slice(0,120); }
+      var TEMPLATES = {
+        beakers: { label: 'Beakers', url: 'templates/aisle-beakers.docx' },
+        hands: { label: 'Hands', url: 'templates/aisle-hands.docx' }
+      };
 
-    function setStatus(msg, warn){
-      var el = document.getElementById('status');
-      el.textContent = msg || '';
-      el.className = warn ? 'warn' : 'small';
-    }
-    function updateProgress(percent, label){
-      var fill = document.getElementById('progressFill');
-      var lbl = document.getElementById('progressLabel');
-      percent = Math.max(0, Math.min(100, Math.round(percent)));
-      fill.style.width = percent + '%';
-      fill.parentElement.setAttribute('aria-valuenow', percent);
-      lbl.textContent = (label || (percent + '%'));
-    }
+      var signsEl = document.getElementById('signs');
+      var signTpl = document.getElementById('signTemplate');
+      var addBtn = document.getElementById('addBtn');
+      var clearBtn = document.getElementById('clearBtn');
+      var runBtn = document.getElementById('runBtn');
+      var outputModeEl = document.getElementById('outputMode');
+      var statusEl = document.getElementById('status');
+      var progress = Shared.createProgress(
+        document.getElementById('progressFill'),
+        document.getElementById('progressLabel')
+      );
 
-    /* A centered item line, styled to match the template's heading (orange, smaller) */
-    function itemParagraph(text){
-      return '<w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr>'
-           + '<w:r><w:rPr><w:rFonts w:ascii="Segoe UI Semibold" w:hAnsi="Segoe UI Semibold" w:cs="Segoe UI Semibold"/>'
-           + '<w:b/><w:bCs/><w:i w:val="0"/><w:iCs w:val="0"/><w:color w:val="000000"/><w:sz w:val="44"/><w:szCs w:val="44"/></w:rPr>'
-           + '<w:t xml:space="preserve">' + xmlEscape(text) + '</w:t></w:r></w:p>';
-    }
+      Shared.warnIfFileProtocol(statusEl);
 
-    /* The item lines, placed in a borderless full-height cell that vertically centers them
-       in the space beneath the heading (the heading itself stays where it is). */
-    function itemsTable(items){
-      var noBorder = '<w:tblBorders>'
-        + '<w:top w:val="none" w:sz="0" w:space="0" w:color="auto"/>'
-        + '<w:left w:val="none" w:sz="0" w:space="0" w:color="auto"/>'
-        + '<w:bottom w:val="none" w:sz="0" w:space="0" w:color="auto"/>'
-        + '<w:right w:val="none" w:sz="0" w:space="0" w:color="auto"/>'
-        + '<w:insideH w:val="none" w:sz="0" w:space="0" w:color="auto"/>'
-        + '<w:insideV w:val="none" w:sz="0" w:space="0" w:color="auto"/>'
-        + '</w:tblBorders>';
-      return '<w:tbl>'
-        + '<w:tblPr><w:tblW w:w="10800" w:type="dxa"/><w:jc w:val="center"/>' + noBorder
-        + '<w:tblLook w:val="0000" w:firstRow="0" w:lastRow="0" w:firstColumn="0" w:lastColumn="0" w:noHBand="1" w:noVBand="1"/></w:tblPr>'
-        + '<w:tblGrid><w:gridCol w:w="10800"/></w:tblGrid>'
-        + '<w:tr><w:trPr><w:trHeight w:val="9000" w:hRule="atLeast"/></w:trPr>'
-        + '<w:tc><w:tcPr><w:tcW w:w="10800" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>'
-        + items.map(itemParagraph).join('')
-        + '</w:tc></w:tr></w:tbl>';
-    }
+      var lastTemplate = 'beakers';
 
-    async function loadTemplate(key){
-      if (tplCache[key]) return tplCache[key];
-      var url = TEMPLATES[key];
-      var res = await fetch(url, { cache: 'no-store' });
-      if (!res.ok) throw new Error('Could not load template "' + url + '" (HTTP ' + res.status + '). Make sure it is uploaded in the same folder as this page.');
-      var ct = (res.headers.get('content-type') || '').toLowerCase();
-      if (ct.includes('text/html')) throw new Error('Template "' + url + '" was not found (got an HTML page instead). Check the file name and that it is uploaded next to this page.');
-      var buf = await res.arrayBuffer();
-      tplCache[key] = buf;
-      return buf;
-    }
-
-    /* Fill one template: set the aisle title and add the centered item lines */
-    function buildDocx(tplBuf, aisle, items){
-      var zip = new PizZip(tplBuf);
-      var path = 'word/document.xml';
-      var xml = zip.file(path).asText();
-
-      // 1) remove the opening "<<"
-      xml = xml.replace('<w:t>&lt;&lt;</w:t>', '<w:t></w:t>');
-      // 2) replace "Aisle " with the entered name
-      xml = xml.replace('<w:t xml:space="preserve">Aisle </w:t>', '<w:t xml:space="preserve">' + xmlEscape(aisle) + '</w:t>');
-      // 3) remove the closing ">>" and insert the item lines right after the title paragraph
-      var itemsXml = items.length ? itemsTable(items) : '';
-      xml = xml.replace('&gt;&gt;</w:t></w:r></w:p>', '</w:t></w:r></w:p>' + itemsXml);
-
-      zip.file(path, xml);
-      return zip.generate({ type: 'uint8array' });
-    }
-
-    /* ---------- Sign blocks (add / remove / number) ---------- */
-    var signsEl = document.getElementById('signs');
-    var signTpl = document.getElementById('signTemplate');
-
-    function renumber(){
-      var blocks = Array.prototype.slice.call(signsEl.querySelectorAll('.signBlock'));
-      var showRemove = blocks.length > 1;
-      blocks.forEach(function(b, i){
-        b.querySelector('.signTitle').textContent = 'Sign ' + (i + 1);
-        b.querySelector('.removeBtn').style.display = showRemove ? '' : 'none';
-      });
-    }
-
-    function addSign(){
-      var node = signTpl.content.firstElementChild.cloneNode(true);
-      node.querySelector('.removeBtn').addEventListener('click', function(){
-        node.remove();
-        renumber();
-      });
-      signsEl.appendChild(node);
-      renumber();
-    }
-
-    function collect(){
-      return Array.prototype.slice.call(signsEl.querySelectorAll('.signBlock')).map(function(b){
-        return {
-          tpl: b.querySelector('.tpl').value,
-          aisle: (b.querySelector('.aisle').value || '').trim(),
-          items: (b.querySelector('.items').value || '').split(/\r?\n/).map(function(s){ return s.trim(); }).filter(Boolean)
-        };
-      });
-    }
-
-    /* ---------- Generate ---------- */
-    async function run(){
-      try {
-        setStatus('');
-        updateProgress(3, 'Starting…');
-
-        var blocks = collect();
-        if (blocks.length === 0){ setStatus('Add at least one sign.', true); updateProgress(0, 'Nothing to do'); return; }
-        for (var i = 0; i < blocks.length; i++){
-          if (!blocks[i].aisle){ setStatus('Sign ' + (i + 1) + ': please enter an aisle name.', true); updateProgress(0, 'Missing aisle name'); return; }
-        }
-
-        updateProgress(10, 'Loading templates…');
-        var needed = blocks.map(function(b){ return b.tpl; }).filter(function(v, idx, a){ return a.indexOf(v) === idx; });
-        for (var n = 0; n < needed.length; n++){ await loadTemplate(needed[n]); }
-
-        var total = blocks.length;
-        var outZip = (total > 1) ? new JSZip() : null;
-        var usedNames = {};
-        var singleBlob = null, singleName = '';
-
-        for (var b = 0; b < total; b++){
-          var block = blocks[b];
-          updateProgress(20 + Math.round((b / total) * 70), 'Generating: ' + block.aisle);
-
-          var buf = await loadTemplate(block.tpl);
-          var uint8 = buildDocx(buf, block.aisle, block.items);
-
-          var base = sanitizeFilename(block.aisle) || ('Aisle ' + (b + 1));
-          var fn = base + '.docx';
-          var dup = 2;
-          while (usedNames[fn]) { fn = base + ' (' + (dup++) + ').docx'; }
-          usedNames[fn] = true;
-
-          if (outZip){
-            outZip.file(fn, uint8);
-          } else {
-            singleBlob = new Blob([uint8], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
-            singleName = fn;
-          }
-          await new Promise(function(r){ setTimeout(r, 30); });
-        }
-
-        if (outZip){
-          updateProgress(94, 'Packaging ZIP…');
-          var zipBlob = await outZip.generateAsync({ type: 'blob' });
-          saveAs(zipBlob, 'Aisle Signs.zip');
-          updateProgress(100, 'Done - ZIP downloaded');
-          setStatus('Done - ' + total + ' signs downloaded as a ZIP.');
-        } else {
-          saveAs(singleBlob, singleName);
-          updateProgress(100, 'Done - file downloaded');
-          setStatus('Done - 1 sign downloaded.');
-        }
-      } catch (e){
-        console.error(e);
-        setStatus('Error: ' + (e && e.message ? e.message : e), true);
-        updateProgress(0, 'Error');
+      function getLines(text) {
+        return String(text || '')
+          .split(/\r?\n/)
+          .map(function (s) { return s.trim(); })
+          .filter(Boolean);
       }
-    }
 
-    document.getElementById('addBtn').addEventListener('click', addSign);
-    document.getElementById('runBtn').addEventListener('click', run);
-    addSign(); // start with one sign
+      function updateCounter(block) {
+        var count = getLines(block.querySelector('.items').value).length;
+        var counterEl = block.querySelector('.line-counter');
+        var countText = block.querySelector('.countText');
+        var limitWarn = block.querySelector('.limitWarn');
+        countText.textContent = count + ' / ' + MAX_LINES + ' lines';
+        if (count > MAX_LINES) {
+          counterEl.classList.add('over-limit');
+          limitWarn.textContent = '⚠ Exceeds ' + MAX_LINES + ' lines — may spill onto page 2!';
+        } else {
+          counterEl.classList.remove('over-limit');
+          limitWarn.textContent = '';
+        }
+      }
+
+      function renumber() {
+        var blocks = Array.prototype.slice.call(signsEl.querySelectorAll('.signBlock'));
+        var showRemove = blocks.length > 1;
+        blocks.forEach(function (b, i) {
+          b.querySelector('.signTitle').textContent = 'Sign ' + (i + 1);
+          b.querySelector('.removeBtn').style.display = showRemove ? '' : 'none';
+        });
+      }
+
+      function addSign(initial) {
+        var node = signTpl.content.firstElementChild.cloneNode(true);
+        var tplSel = node.querySelector('.tpl');
+        var aisleEl = node.querySelector('.aisle');
+        var itemsEl = node.querySelector('.items');
+
+        tplSel.value = (initial && initial.tpl) ? initial.tpl : lastTemplate;
+        if (initial && initial.aisle) aisleEl.value = initial.aisle;
+        if (initial && initial.itemsText) itemsEl.value = initial.itemsText;
+
+        tplSel.addEventListener('change', function () { lastTemplate = tplSel.value; });
+        itemsEl.addEventListener('input', function () { updateCounter(node); });
+
+        node.querySelector('.dupBtn').addEventListener('click', function () {
+          addSign({ tpl: tplSel.value, aisle: aisleEl.value, itemsText: itemsEl.value });
+        });
+        node.querySelector('.removeBtn').addEventListener('click', function () {
+          node.remove();
+          renumber();
+        });
+
+        signsEl.appendChild(node);
+        updateCounter(node);
+        renumber();
+      }
+
+      function collect() {
+        return Array.prototype.slice.call(signsEl.querySelectorAll('.signBlock')).map(function (b) {
+          return {
+            tpl: b.querySelector('.tpl').value,
+            aisle: (b.querySelector('.aisle').value || '').trim(),
+            items: getLines(b.querySelector('.items').value)
+          };
+        });
+      }
+
+      function itemParagraphXml(text) {
+        return '<w:p xmlns:w="' + W_NS + '"><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr>'
+          + '<w:r><w:rPr><w:rFonts w:ascii="Segoe UI Semibold" w:hAnsi="Segoe UI Semibold" w:cs="Segoe UI Semibold"/>'
+          + '<w:b/><w:bCs/><w:i w:val="0"/><w:iCs w:val="0"/><w:color w:val="000000"/><w:sz w:val="44"/><w:szCs w:val="44"/></w:rPr>'
+          + '<w:t xml:space="preserve">' + Shared.xmlEscape(text) + '</w:t></w:r></w:p>';
+      }
+
+      function itemsTableXml(items) {
+        var noBorder = '<w:tblBorders>'
+          + '<w:top w:val="none" w:sz="0" w:space="0" w:color="auto"/>'
+          + '<w:left w:val="none" w:sz="0" w:space="0" w:color="auto"/>'
+          + '<w:bottom w:val="none" w:sz="0" w:space="0" w:color="auto"/>'
+          + '<w:right w:val="none" w:sz="0" w:space="0" w:color="auto"/>'
+          + '<w:insideH w:val="none" w:sz="0" w:space="0" w:color="auto"/>'
+          + '<w:insideV w:val="none" w:sz="0" w:space="0" w:color="auto"/>'
+          + '</w:tblBorders>';
+        return '<w:tbl xmlns:w="' + W_NS + '">'
+          + '<w:tblPr><w:tblW w:w="10800" w:type="dxa"/><w:jc w:val="center"/>' + noBorder
+          + '<w:tblLook w:val="0000" w:firstRow="0" w:lastRow="0" w:firstColumn="0" w:lastColumn="0" w:noHBand="1" w:noVBand="1"/></w:tblPr>'
+          + '<w:tblGrid><w:gridCol w:w="10800"/></w:tblGrid>'
+          + '<w:tr><w:trPr><w:trHeight w:val="9000" w:hRule="atLeast"/></w:trPr>'
+          + '<w:tc><w:tcPr><w:tcW w:w="10800" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>'
+          + items.map(itemParagraphXml).join('')
+          + '</w:tc></w:tr></w:tbl>';
+      }
+
+      /* Build body children for one sign from template document.xml DOM (DOM-safe!) */
+      function buildSignNodes(templateDoc, aisle, items) {
+        var parser = new DOMParser();
+        var body = templateDoc.getElementsByTagNameNS(W_NS, 'body')[0];
+        var clonedChildren = [];
+        var foundMarker = false;
+
+        Array.prototype.slice.call(body.childNodes).forEach(function (child) {
+          if (child.nodeType !== 1 || child.localName === 'sectPr') return;
+          var clone = child.cloneNode(true);
+
+          if (!foundMarker && clone.localName === 'p') {
+            var tNodes = Array.prototype.slice.call(clone.getElementsByTagNameNS(W_NS, 't'));
+            var combined = tNodes.map(function (t) { return t.textContent || ''; }).join('');
+            if (combined.indexOf('<<') !== -1 && combined.indexOf('>>') !== -1) {
+              foundMarker = true;
+              // Put aisle name in the run that originally held "Aisle " (preserves font/size/color), blank << and >>
+              var placed = false;
+              for (var i = 0; i < tNodes.length; i++) {
+                var txt = tNodes[i].textContent || '';
+                if (!placed && /aisle/i.test(txt)) {
+                  tNodes[i].textContent = aisle;
+                  tNodes[i].setAttribute('xml:space', 'preserve');
+                  placed = true;
+                } else {
+                  tNodes[i].textContent = '';
+                }
+              }
+              if (!placed && tNodes.length) {
+                tNodes[0].textContent = aisle;
+                tNodes[0].setAttribute('xml:space', 'preserve');
+              }
+              clonedChildren.push(clone);
+
+              if (items.length) {
+                var tblDoc = parser.parseFromString(itemsTableXml(items), 'application/xml');
+                clonedChildren.push(templateDoc.importNode(tblDoc.documentElement, true));
+              }
+              return;
+            }
+          }
+          clonedChildren.push(clone);
+        });
+
+        if (!foundMarker) {
+          throw new Error('Could not locate the <<Aisle >> placeholder in the Word template.');
+        }
+        return clonedChildren;
+      }
+
+      async function buildDocxForGroup(tplBuf, signBlocks) {
+        var zip = await JSZip.loadAsync(tplBuf.slice(0));
+        var xmlText = await zip.file('word/document.xml').async('string');
+        var parser = new DOMParser();
+        var doc = parser.parseFromString(xmlText, 'application/xml');
+        if (doc.getElementsByTagName('parsererror').length > 0) {
+          throw new Error('Template Word XML could not be parsed.');
+        }
+
+        var body = doc.getElementsByTagNameNS(W_NS, 'body')[0];
+        var sectPr = null;
+        Array.prototype.slice.call(body.childNodes).forEach(function (ch) {
+          if (ch.nodeType === 1 && ch.localName === 'sectPr') sectPr = ch.cloneNode(true);
+        });
+
+        // Build all sign pages before replacing body
+        var pageNodeLists = signBlocks.map(function (blk) {
+          return buildSignNodes(doc, blk.aisle, blk.items);
+        });
+
+        var newBody = doc.createElementNS(W_NS, 'w:body');
+        pageNodeLists.forEach(function (nodes, pageIdx) {
+          if (pageIdx > 0) {
+            var brP = doc.createElementNS(W_NS, 'w:p');
+            var brR = doc.createElementNS(W_NS, 'w:r');
+            var br = doc.createElementNS(W_NS, 'w:br');
+            br.setAttributeNS(W_NS, 'w:type', 'page');
+            brR.appendChild(br);
+            brP.appendChild(brR);
+            newBody.appendChild(brP);
+          }
+          nodes.forEach(function (n) { newBody.appendChild(n); });
+        });
+        if (sectPr) newBody.appendChild(sectPr);
+
+        body.parentNode.replaceChild(newBody, body);
+        Shared.deduplicateDocPrIds(doc);
+
+        zip.file('word/document.xml', new XMLSerializer().serializeToString(doc));
+        return await zip.generateAsync({ type: 'uint8array' });
+      }
+
+      async function run() {
+        var blocks = collect();
+        if (!blocks.length) { Shared.setStatus(statusEl, 'Add at least one sign.', 'error'); return; }
+        for (var i = 0; i < blocks.length; i++) {
+          if (!blocks[i].aisle) {
+            Shared.setStatus(statusEl, 'Sign ' + (i + 1) + ': please enter an aisle name.', 'error');
+            return;
+          }
+        }
+
+        var overLimitSigns = blocks.map(function (b, idx) { return b.items.length > MAX_LINES ? (idx + 1) : null; }).filter(Boolean);
+        if (overLimitSigns.length) {
+          var ok = window.confirm('Sign ' + overLimitSigns.join(', ') + ' has more than ' + MAX_LINES + ' lines and may spill onto a second page. Continue anyway?');
+          if (!ok) return;
+        }
+
+        runBtn.disabled = true;
+        addBtn.disabled = true;
+        clearBtn.disabled = true;
+        Shared.setStatus(statusEl, '');
+        progress.set(5, 'Loading templates...');
+
+        try {
+          var buffers = {};
+          var needed = Array.from(new Set(blocks.map(function (b) { return b.tpl; })));
+          for (var n = 0; n < needed.length; n++) {
+            var key = needed[n];
+            var res = await Shared.fetchBinaryTemplate(TEMPLATES[key].url, null, TEMPLATES[key].label);
+            buffers[key] = res.buffer;
+          }
+
+          var mode = outputModeEl.value;
+          var docxMime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+          if (mode === 'combined' && blocks.length > 1) {
+            // Group by template style so each style keeps its exact header/background graphic
+            var byTpl = {};
+            blocks.forEach(function (b) {
+              if (!byTpl[b.tpl]) byTpl[b.tpl] = [];
+              byTpl[b.tpl].push(b);
+            });
+            var styles = Object.keys(byTpl);
+            if (styles.length === 1) {
+              progress.set(55, 'Building combined DOCX (' + blocks.length + ' signs)...');
+              var u8 = await buildDocxForGroup(buffers[styles[0]], blocks);
+              var fn = 'Aisle Signs (' + TEMPLATES[styles[0]].label + ').docx';
+              Shared.downloadBlob(new Blob([u8], { type: docxMime }), fn);
+              progress.set(100, 'Done');
+              Shared.setStatus(statusEl, 'Done — downloaded ' + fn + ' with all ' + blocks.length + ' signs in one document.', 'success');
+            } else {
+              var outZip = new JSZip();
+              for (var s = 0; s < styles.length; s++) {
+                var st = styles[s];
+                progress.set(30 + Math.round(((s + 1) / styles.length) * 55), 'Building combined ' + TEMPLATES[st].label + ' signs...');
+                var u8s = await buildDocxForGroup(buffers[st], byTpl[st]);
+                outZip.file('Aisle Signs - ' + TEMPLATES[st].label + '.docx', u8s);
+                await Shared.nextFrame();
+              }
+              progress.set(92, 'Packaging ZIP...');
+              var zipBlob = await outZip.generateAsync({ type: 'blob' });
+              Shared.downloadBlob(zipBlob, 'Aisle Signs (Combined).zip');
+              progress.set(100, 'Done');
+              Shared.setStatus(statusEl, 'Done — downloaded Aisle Signs (Combined).zip (1 combined DOCX per template style).', 'success');
+            }
+          } else if (blocks.length === 1) {
+            progress.set(60, 'Generating: ' + blocks[0].aisle);
+            var singleU8 = await buildDocxForGroup(buffers[blocks[0].tpl], [blocks[0]]);
+            var singleFn = (Shared.sanitizeFilename(blocks[0].aisle) || 'Aisle 1') + '.docx';
+            Shared.downloadBlob(new Blob([singleU8], { type: docxMime }), singleFn);
+            progress.set(100, 'Done');
+            Shared.setStatus(statusEl, 'Done — downloaded ' + singleFn + '.', 'success');
+          } else {
+            var zip = new JSZip();
+            var usedNames = new Set();
+            for (var b = 0; b < blocks.length; b++) {
+              progress.set(20 + Math.round(((b + 1) / blocks.length) * 70), 'Generating (' + (b + 1) + '/' + blocks.length + '): ' + blocks[b].aisle);
+              var signU8 = await buildDocxForGroup(buffers[blocks[b].tpl], [blocks[b]]);
+              var base = Shared.sanitizeFilename(blocks[b].aisle) || ('Aisle ' + (b + 1));
+              var fn2 = base + '.docx';
+              var dup = 2;
+              while (usedNames.has(fn2.toLowerCase())) fn2 = base + ' (' + (dup++) + ').docx';
+              usedNames.add(fn2.toLowerCase());
+              zip.file(fn2, signU8);
+              await Shared.nextFrame();
+            }
+            progress.set(94, 'Packaging ZIP...');
+            var blob = await zip.generateAsync({ type: 'blob' });
+            Shared.downloadBlob(blob, 'Aisle Signs.zip');
+            progress.set(100, 'Done');
+            Shared.setStatus(statusEl, 'Done — ' + blocks.length + ' signs downloaded in Aisle Signs.zip.', 'success');
+          }
+        } catch (err) {
+          console.error(err);
+          progress.reset('Error');
+          Shared.setStatus(statusEl, 'Error: ' + (err && err.message ? err.message : String(err)), 'error');
+        } finally {
+          runBtn.disabled = false;
+          addBtn.disabled = false;
+          clearBtn.disabled = false;
+        }
+      }
+
+      addBtn.addEventListener('click', function () { addSign(); });
+      clearBtn.addEventListener('click', function () {
+        signsEl.innerHTML = '';
+        addSign();
+        progress.reset('Idle');
+        Shared.setStatus(statusEl, '');
+      });
+      runBtn.addEventListener('click', run);
+
+      addSign();
+    });
   </script>
 </body>
 </html>

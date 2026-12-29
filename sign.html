@@ -1,425 +1,739 @@
 <!doctype html>
 <html lang="en">
 <head>
+  <meta charset="utf-8" />
+  <title>Sign Tool</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
 
-<meta charset="utf-8" />
-<title>Sign Tool</title>
-<meta name="viewport" content="width=device-width,initial-scale=1" />
-
-<!-- Libraries -->
-<script src="https://cdn.jsdelivr.net/npm/pizzip@3.1.6/dist/pizzip.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
-  <style>
-    .progressWrap { margin-top: 16px; background: rgba(255,255,255,0.06); border-radius: 8px; padding: 10px; }
-    .progressBar { width: 100%; height: 16px; background: rgba(0,0,0,0.08); border-radius: 8px; overflow: hidden; position: relative; }
-    .progressFill { height: 100%; width: 0%; background: linear-gradient(90deg,#00ffb3,#00aaff); border-radius: 8px; transition: width 300ms ease; }
-    .progressLabel { margin-top: 8px; font-size: 13px; color: #eaf6ff; display: block; }
-    .previewBox { margin-top: 8px; background: #fff; border-radius: 6px; padding: 8px; height: 420px; overflow: hidden; }
-    .previewBox iframe { width: 100%; height: 100%; border: none; }
-  </style>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <link rel="stylesheet" href="site.css" />
   <script src="nav.js" defer></script>
+  <script src="shared.js" defer></script>
+
+  <style>
+    .previewBox {
+      margin-top: 8px;
+      background: #e2e8f0;
+      border-radius: 8px;
+      padding: 16px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 220px;
+    }
+    .preview-placeholder { color: #475569; font-size: 14px; padding: 30px 12px; }
+
+    /* Proportional 8.5x11 live sign sheet preview */
+    .sign-sheet {
+      width: 340px;
+      max-width: 100%;
+      aspect-ratio: 8.5 / 11;
+      background: #ffffff;
+      color: #111111;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.25);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      font-family: "Segoe UI", Arial, sans-serif;
+    }
+    .sign-banner {
+      width: 100%;
+      height: 17%;
+      object-fit: cover;
+      object-position: center;
+      display: block;
+      flex: none;
+    }
+    .sign-bar {
+      width: 100%;
+      height: 3.6%;
+      background: #1384a8;
+      flex: none;
+    }
+    .sign-body {
+      flex: 1;
+      padding: 5.5% 7% 4%;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 0;
+    }
+    .sign-customer {
+      color: #e47025;
+      font-weight: 700;
+      font-size: 21px;
+      line-height: 1.1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .sign-stockroom {
+      color: #e47025;
+      font-weight: 400;
+      font-size: 14px;
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .sign-block {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .sign-copy { flex: 1; min-width: 0; }
+    .sign-heading {
+      font-weight: 700;
+      font-size: 15px;
+      line-height: 1.22;
+      color: #000000;
+    }
+    .sign-email {
+      color: #e47025;
+      font-size: 11px;
+      margin-top: 4px;
+      word-break: break-all;
+    }
+    .sign-qr-slot {
+      width: 66px;
+      height: 66px;
+      flex: none;
+      border: 1px dashed #cbd5e1;
+      border-radius: 4px;
+      background: #f8fafc;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      color: #64748b;
+      text-align: center;
+      overflow: hidden;
+      padding: 2px;
+    }
+    .sign-qr-slot img { width: 100%; height: 100%; object-fit: contain; display: block; }
+    .sign-footer {
+      height: 6.5%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 4px 12px;
+      flex: none;
+    }
+    .sign-footer img { max-height: 100%; max-width: 45%; object-fit: contain; }
+
+    .qr-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 8px; }
+    .qr-card { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.16); border-radius: 8px; padding: 12px; }
+    .qr-card label { margin-top: 0; }
+    .qr-thumb-wrap {
+      margin-top: 10px;
+      background: #ffffff;
+      border-radius: 6px;
+      height: 140px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      padding: 8px;
+    }
+    .qr-thumb-wrap img { max-width: 100%; max-height: 100%; object-fit: contain; display: none; }
+    .qr-thumb-wrap .qr-empty { color: #94a3b8; font-size: 13px; }
+    @media (max-width: 700px) { .qr-grid { grid-template-columns: 1fr; } }
+  </style>
 </head>
 <body>
-
-
-<div class="wrap">
+  <div class="wrap">
     <h1>Signage Tool</h1>
+    <p class="small">Choose a sign template, fill in customer &amp; stockroom details, upload your QR Tiger QR images, and click <strong>Generate Signs</strong>.</p>
 
-    <!-- Saved template chooser (4 templates) -->
-    <label>Saved Templates</label>
+    <label for="templateSelect">Saved Templates</label>
     <select id="templateSelect">
       <option value="">— Choose a saved template —</option>
-
-      <option value="https://docs.google.com/document/d/1jiaGXQfgBXGHl2iCED9DTgWHITVd1Apv/export?format=docx">
-        Hands with email
-      </option>
-
-      <option value="https://docs.google.com/document/d/1Ki5Sgj217pq_mTxa8WDnFspMUSJMvezr/export?format=docx">
-        Hands no email
-      </option>
-
-      <option value="https://docs.google.com/document/d/1yzuowkHSzqc5St-442thUCjm10JoTRGz/export?format=docx">
-        Vials with email
-      </option>
-
-      <option value="https://docs.google.com/document/d/1eTiYb1Fz_IdCcKIa8sy4lOn-h3QoiLxk/export?format=docx">
-        Vials no email
-      </option>
+      <option value="hands-email">Hands with email</option>
+      <option value="hands-no-email">Hands no email</option>
+      <option value="vials-email">Vials with email</option>
+      <option value="vials-no-email">Vials no email</option>
+      <option value="safety-email">Safety with email</option>
+      <option value="safety-no-email">Safety no email</option>
     </select>
 
-    <label>Template Preview</label>
+    <label>Template Preview <span class="label-note">(updates live as you fill out the form)</span></label>
     <div class="previewBox">
-      <iframe id="templatePreview" loading="lazy" title="Template preview"></iframe>
+      <div id="previewEmpty" class="preview-placeholder">Choose a template above to preview it.</div>
+      <div id="signSheet" class="sign-sheet" style="display:none;" aria-label="Live sign preview">
+        <img id="previewBanner" class="sign-banner" alt="Sign header banner" />
+        <div class="sign-bar"></div>
+        <div class="sign-body">
+          <div>
+            <div id="previewCustomer" class="sign-customer">CustomerName</div>
+            <div id="previewStockroom" class="sign-stockroom">StockroomName</div>
+          </div>
+
+          <div class="sign-block">
+            <div class="sign-copy">
+              <div class="sign-heading">Contact your<br>Unity Lab Services<br>Team</div>
+              <div id="previewEmail" class="sign-email">SharedEmail</div>
+            </div>
+            <div id="previewQr1Slot" class="sign-qr-slot">Contact QR</div>
+          </div>
+
+          <div class="sign-block">
+            <div id="previewQr2Slot" class="sign-qr-slot">Add/Delete QR</div>
+            <div class="sign-copy">
+              <div class="sign-heading">Want to make changes?<br>Access our Add/Delete<br>Form</div>
+            </div>
+          </div>
+        </div>
+        <div class="sign-bar"></div>
+        <div class="sign-footer">
+          <img src="templates/uls-footer-logo.jpg" alt="Unity Lab Services" />
+        </div>
+      </div>
     </div>
-
-    <label>Customer Name</label>
-    <input id="customerInput" type="text" placeholder="Enter Customer Name" />
-
-    <label>Shared Email. Leave blank if using no email template.</label>
-    <input id="emailInput" type="text" placeholder="team@example.com" />
-
-    <label>Stockroom Names (One stockroom per line. Will create one sign for each stockroom.)</label>
-    <textarea id="stockroomInput" placeholder="Stockroom A&#10;Stockroom B"></textarea>
-
-    <label>Contact QR Code (PNG)</label>
-    <input id="qr1" type="file" accept="image/png" />
-
-    <label>Add/Delete QR Code (PNG)</label>
-    <input id="qr2" type="file" accept="image/png" />
 
     <div class="row">
-      <button id="runBtn">Generate signs (download)</button>
+      <label>Customer Name
+        <input id="customerInput" type="text" placeholder="Enter Customer Name" />
+      </label>
+      <label id="emailLabel">Shared Email <span id="emailHint" class="label-note">(leave blank for no-email templates)</span>
+        <input id="emailInput" type="email" placeholder="team@example.com" />
+      </label>
     </div>
 
-    <div class="progressWrap" aria-hidden="false">
+    <label for="stockroomInput">Stockroom Names <span class="label-note">(one per line — creates one sign per stockroom)</span></label>
+    <textarea id="stockroomInput" placeholder="Stockroom A&#10;Stockroom B"></textarea>
+    <div id="stockStats" class="stats-bar"></div>
+
+    <div class="qr-grid">
+      <div class="qr-card">
+        <label for="qr1">Contact QR Code (from QR Tiger)</label>
+        <div id="qr1Zone" class="dropzone">
+          <span class="drop-hint">Drop PNG/JPG here or browse</span>
+          <input id="qr1" type="file" accept="image/png,image/jpeg,image/webp" />
+          <div class="drop-file"></div>
+        </div>
+        <div class="qr-thumb-wrap">
+          <span id="qr1Empty" class="qr-empty">No QR uploaded</span>
+          <img id="qr1Preview" alt="Contact QR preview" />
+        </div>
+      </div>
+
+      <div class="qr-card">
+        <label for="qr2">Add/Delete QR Code (from QR Tiger)</label>
+        <div id="qr2Zone" class="dropzone">
+          <span class="drop-hint">Drop PNG/JPG here or browse</span>
+          <input id="qr2" type="file" accept="image/png,image/jpeg,image/webp" />
+          <div class="drop-file"></div>
+        </div>
+        <div class="qr-thumb-wrap">
+          <span id="qr2Empty" class="qr-empty">No QR uploaded</span>
+          <img id="qr2Preview" alt="Add/Delete QR preview" />
+        </div>
+      </div>
+    </div>
+
+    <div class="row">
+      <button id="swapQrBtn" type="button" class="secondary small-btn">⇄ Swap QR 1 &amp; QR 2</button>
+    </div>
+
+    <div class="row">
+      <button id="runBtn" class="primary">Generate Signs</button>
+      <button id="resetBtn" type="button" class="secondary">Reset</button>
+    </div>
+
+    <div class="progressWrap">
       <div class="progressBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
         <div id="progressFill" class="progressFill"></div>
       </div>
-      <div id="progressLabel" class="progressLabel">Idle</div>
+      <span id="progressLabel" class="progressLabel">Idle</span>
     </div>
 
-    <div id="status" class="small"></div>
+    <div id="status" class="status"></div>
   </div>
 
-<script>
-/* ---------- Template preview mapping (populated with your IDs) ---------- */
-const TEMPLATE_PREVIEWS = {
-  "https://docs.google.com/document/d/1jiaGXQfgBXGHl2iCED9DTgWHITVd1Apv/export?format=docx":
-    "https://docs.google.com/document/d/1jiaGXQfgBXGHl2iCED9DTgWHITVd1Apv/preview",
+  <script>
+    window.addEventListener('DOMContentLoaded', function () {
+      var Shared = window.ImpShared;
+      var W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
-  "https://docs.google.com/document/d/1Ki5Sgj217pq_mTxa8WDnFspMUSJMvezr/export?format=docx":
-    "https://docs.google.com/document/d/1Ki5Sgj217pq_mTxa8WDnFspMUSJMvezr/preview",
+      var TEMPLATES = {
+        'hands-email': {
+          label: 'Hands with email',
+          hasEmail: true,
+          localUrl: 'templates/sign-hands-email.docx',
+          fallbackUrl: 'https://docs.google.com/document/d/1jiaGXQfgBXGHl2iCED9DTgWHITVd1Apv/export?format=docx',
+          bannerUrl: 'templates/banner-hands.jpg'
+        },
+        'hands-no-email': {
+          label: 'Hands no email',
+          hasEmail: false,
+          localUrl: 'templates/sign-hands-no-email.docx',
+          fallbackUrl: 'https://docs.google.com/document/d/1Ki5Sgj217pq_mTxa8WDnFspMUSJMvezr/export?format=docx',
+          bannerUrl: 'templates/banner-hands.jpg'
+        },
+        'vials-email': {
+          label: 'Vials with email',
+          hasEmail: true,
+          localUrl: 'templates/sign-vials-email.docx',
+          fallbackUrl: 'https://docs.google.com/document/d/1yzuowkHSzqc5St-442thUCjm10JoTRGz/export?format=docx',
+          bannerUrl: 'templates/banner-vials.jpg'
+        },
+        'vials-no-email': {
+          label: 'Vials no email',
+          hasEmail: false,
+          localUrl: 'templates/sign-vials-no-email.docx',
+          fallbackUrl: 'https://docs.google.com/document/d/1eTiYb1Fz_IdCcKIa8sy4lOn-h3QoiLxk/export?format=docx',
+          bannerUrl: 'templates/banner-vials.jpg'
+        },
+        'safety-email': {
+          label: 'Safety with email',
+          hasEmail: true,
+          localUrl: 'templates/sign-safety-email.docx',
+          fallbackUrl: null,
+          bannerUrl: 'templates/banner-safety.jpg'
+        },
+        'safety-no-email': {
+          label: 'Safety no email',
+          hasEmail: false,
+          localUrl: 'templates/sign-safety-no-email.docx',
+          fallbackUrl: null,
+          bannerUrl: 'templates/banner-safety.jpg'
+        }
+      };
 
-  "https://docs.google.com/document/d/1yzuowkHSzqc5St-442thUCjm10JoTRGz/export?format=docx":
-    "https://docs.google.com/document/d/1yzuowkHSzqc5St-442thUCjm10JoTRGz/preview",
-
-  "https://docs.google.com/document/d/1eTiYb1Fz_IdCcKIa8sy4lOn-h3QoiLxk/export?format=docx":
-    "https://docs.google.com/document/d/1eTiYb1Fz_IdCcKIa8sy4lOn-h3QoiLxk/preview"
-};
-
-function updateTemplatePreview(){
-  const sel = document.getElementById('templateSelect');
-  const iframe = document.getElementById('templatePreview');
-  const url = sel.value;
-
-  if (!url || !TEMPLATE_PREVIEWS[url]) {
-    iframe.src = '';
-    return;
-  }
-  iframe.src = TEMPLATE_PREVIEWS[url];
-}
-
-/* ---------- Utilities ---------- */
-function setStatus(msg, warn){
-  var el = document.getElementById('status');
-  el.textContent = msg || '';
-  el.className = warn ? 'warn' : 'small';
-}
-
-function xmlEscape(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
-function sanitizeFilename(s){ return s.replace(/[\/\\?%*:|"<>]/g,'_').replace(/\s+/g,' ').trim().slice(0,120); }
-function readAsArrayBufferPromise(file){
-  return new Promise(function(resolve,reject){
-    if(!file) return reject(new Error('file null'));
-    var r = new FileReader();
-    r.onload = function(){ resolve(r.result); };
-    r.onerror = function(){ reject(new Error('FileReader error reading ' + (file && file.name ? file.name : 'file'))); };
-    r.readAsArrayBuffer(file);
-  });
-}
-function updateProgress(percent, label){
-  var fill = document.getElementById('progressFill');
-  var lbl = document.getElementById('progressLabel');
-  percent = Math.max(0, Math.min(100, Math.round(percent)));
-  fill.style.width = percent + '%';
-  fill.parentElement.setAttribute('aria-valuenow', percent);
-  lbl.textContent = (label || (percent + '%'));
-}
-
-/* Load template only from dropdown URL (fetch) */
-async function loadTemplateArrayBuffer(){
-  var url = document.getElementById('templateSelect').value;
-
-  if (url){
-    var res = await fetch(url, { cache: 'no-store' });
-    if (!res.ok) throw new Error('Template download failed: HTTP ' + res.status);
-    var ct = (res.headers.get('content-type') || '').toLowerCase();
-    if (ct.includes('text/html')){
-      throw new Error(
-        'Template fetch returned HTML (permission/login/CORS). ' +
-        'Make sure the doc is shared as "Anyone with the link: Viewer".'
+      var templateSelect = document.getElementById('templateSelect');
+      var previewEmpty = document.getElementById('previewEmpty');
+      var signSheet = document.getElementById('signSheet');
+      var previewBanner = document.getElementById('previewBanner');
+      var previewCustomer = document.getElementById('previewCustomer');
+      var previewStockroom = document.getElementById('previewStockroom');
+      var previewEmail = document.getElementById('previewEmail');
+      var previewQr1Slot = document.getElementById('previewQr1Slot');
+      var previewQr2Slot = document.getElementById('previewQr2Slot');
+      var customerInput = document.getElementById('customerInput');
+      var emailInput = document.getElementById('emailInput');
+      var emailHint = document.getElementById('emailHint');
+      var stockroomInput = document.getElementById('stockroomInput');
+      var stockStats = document.getElementById('stockStats');
+      var qr1Input = document.getElementById('qr1');
+      var qr2Input = document.getElementById('qr2');
+      var qr1Preview = document.getElementById('qr1Preview');
+      var qr2Preview = document.getElementById('qr2Preview');
+      var qr1Empty = document.getElementById('qr1Empty');
+      var qr2Empty = document.getElementById('qr2Empty');
+      var swapQrBtn = document.getElementById('swapQrBtn');
+      var runBtn = document.getElementById('runBtn');
+      var resetBtn = document.getElementById('resetBtn');
+      var statusEl = document.getElementById('status');
+      var progress = Shared.createProgress(
+        document.getElementById('progressFill'),
+        document.getElementById('progressLabel')
       );
-    }
-    return await res.arrayBuffer();
-  }
 
-  throw new Error('Please choose a saved template.');
-}
+      Shared.warnIfFileProtocol(statusEl);
 
-function getSelectedTemplateNameFallback(){
-  var sel = document.getElementById('templateSelect');
-  if (sel && sel.value){
-    var label = (sel.options[sel.selectedIndex] && sel.options[sel.selectedIndex].text) || 'template';
-    return sanitizeFilename(label) || 'template';
-  }
-  return 'template';
-}
+      var qrFiles = { qr1: null, qr2: null };
+      var qrUrls = { qr1: null, qr2: null };
 
-/* Build flexible regex to handle run-splitting in Word XML */
-function buildFlexibleRegex(token){
-  var chars = token.split('');
-  var between = '(?:<[^>]+>)*';
-  var out = '';
-  for(var i=0;i<chars.length;i++){
-    out += chars[i].replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&') + between;
-  }
-  return new RegExp(out, 'gi');
-}
-function makeSingleWTReplacement(replacement){
-  var esc = xmlEscape(replacement);
-  return function(matched){
-    var m = matched.match(/(<w:t[^>]*>)/i);
-    var start = m ? m[1] : '<w:t>';
-    return start + esc + '</w:t>';
-  };
-}
+      function getStockroomLines() {
+        return (stockroomInput.value || '')
+          .split(/\r?\n/)
+          .map(function (s) { return s.trim(); })
+          .filter(Boolean);
+      }
 
-/* ---------- Apply text replacements across word/*.xml in the docx zip ---------- */
-function applyReplacementsToZip(piz, replacements) {
-  var files = Object.keys(piz.files);
-  for (var i = 0; i < files.length; i++) {
-    var name = files[i];
-    if (!name.startsWith('word/') || !name.endsWith('.xml')) continue;
-    var xml = piz.file(name).asText();
-
-    // quick literal replacements
-    Object.keys(replacements).forEach(function(token){
-      var val = replacements[token];
-      if (val === undefined || val === null) return;
-
-      // raw XML insertion: if replacement starts with "<w" we'll inject it directly using run-aware regex
-      if (String(val).trim().startsWith('<w')) {
-        try {
-          var rx = buildFlexibleRegex(token);
-          xml = xml.replace(rx, val);
-        } catch (e) {
-          // fallback to literal escape
-          xml = xml.split(token).join(xmlEscape(val));
+      function refreshLiveSheet() {
+        var tpl = TEMPLATES[templateSelect.value];
+        if (!tpl) {
+          signSheet.style.display = 'none';
+          previewEmpty.style.display = 'block';
+          return;
         }
-        return;
+        previewEmpty.style.display = 'none';
+        signSheet.style.display = 'flex';
+        previewBanner.src = tpl.bannerUrl;
+
+        var cust = (customerInput.value || '').trim();
+        var lines = getStockroomLines();
+        var email = (emailInput.value || '').trim();
+
+        previewCustomer.textContent = cust || 'CustomerName';
+        previewStockroom.textContent = lines[0] || 'StockroomName';
+
+        if (tpl.hasEmail) {
+          previewEmail.style.display = 'block';
+          previewEmail.textContent = email || 'SharedEmail';
+        } else {
+          previewEmail.style.display = 'none';
+        }
+
+        previewQr1Slot.innerHTML = qrUrls.qr1
+          ? '<img src="' + qrUrls.qr1 + '" alt="Contact QR" />'
+          : 'Contact QR';
+        previewQr2Slot.innerHTML = qrUrls.qr2
+          ? '<img src="' + qrUrls.qr2 + '" alt="Add/Delete QR" />'
+          : 'Add/Delete QR';
       }
 
-      xml = xml.split(token).join(xmlEscape(val));
-    });
-
-    // run-split-aware replacements for tokens in tokenList
-    var tokenList = ['{{CustomerName}}','CustomerName','{{SharedEmail}}','SharedEmail','{{StockroomName}}','StockroomName'];
-    for (var t = 0; t < tokenList.length; t++){
-      var tok = tokenList[t];
-      var key = null;
-      if (replacements.hasOwnProperty(tok)) key = tok;
-      else if (replacements.hasOwnProperty(tok.replace(/[{}]/g,''))) key = tok.replace(/[{}]/g,'');
-      if (!key) continue;
-      var val = replacements[key];
-      if (val === undefined || val === null) continue;
-      var regex = buildFlexibleRegex(tok);
-      xml = xml.replace(regex, makeSingleWTReplacement(val));
-    }
-
-    piz.file(name, xml);
-  }
-}
-
-/* ---------- Image/media helpers from original tool ---------- */
-function listFilesWithPrefix(zip, prefix){
-  return Object.keys(zip.files).filter(function(p){ return p.indexOf(prefix) === 0; }).sort();
-}
-function ensurePngContentType(zip){
-  var ctPath = '[Content_Types].xml';
-  if(!zip.file(ctPath)) return;
-  var ct = zip.file(ctPath).asText();
-  if(/Extension="png"/i.test(ct)) return;
-  var insert = '<Default Extension="png" ContentType="image/png"/>';
-  ct = ct.replace('</Types>', insert + '</Types>');
-  zip.file(ctPath, ct);
-}
-function overwriteMedia(zip, target, buf){
-  // target is like 'media/image1.png' or 'media/image2.jpg'
-  var full = 'word/' + target;
-  zip.file(full, buf, { binary: true });
-}
-
-/* ---------- ALT-TEXT ROUTINE: find drawings by alt text, map rId -> media target, overwrite media ---------- */
-function relMapFromRelsText(relsText){
-  const map = {};
-  if (!relsText) return map;
-  const re = /<Relationship[^>]*Id=["'](rId[^"']+)["'][^>]*Target=["']([^"']+)["'][^>]*>/ig;
-  let m;
-  while((m = re.exec(relsText))){
-    map[m[1]] = m[2].replace(/^\/?/, '');
-  }
-  return map;
-}
-function findRIdsForAltTokenInPart(xmlText, token){
-  const out = [];
-  const docPrRegex = new RegExp(`<wp:docPr[^>]*(?:descr=["']${token}["']|name=["']${token}["'])[^>]*>`, 'gi');
-  let m;
-  while((m = docPrRegex.exec(xmlText))){
-    const start = m.index;
-    const windowText = xmlText.slice(start, start + 20000);
-    const blipMatch = windowText.match(/<a:blip[^>]*r:embed=["'](rId[^"']+)["'][^>]*>/i);
-    if (blipMatch && blipMatch[1]) out.push(blipMatch[1]);
-  }
-  return out;
-}
-function overwriteMediaTarget(zip, target, arrayBuffer){
-  const full = 'word/' + target;
-  zip.file(full, arrayBuffer, { binary: true });
-}
-async function replaceTokenByAltText(piz, token, pngBuf){
-  const relsPath = 'word/_rels/document.xml.rels';
-  const relsText = piz.file(relsPath) ? piz.file(relsPath).asText() : '';
-  const relMap = relMapFromRelsText(relsText);
-
-  const parts = Object.keys(piz.files).filter(p => p.startsWith('word/') && p.endsWith('.xml'));
-  let replacedAny = false;
-  for (const partPath of parts){
-    const xml = piz.file(partPath).asText();
-    if (!xml) continue;
-    const rIds = findRIdsForAltTokenInPart(xml, token);
-    for (const rId of rIds){
-      const target = relMap[rId];
-      if (target){
-        overwriteMediaTarget(piz, target, pngBuf);
-        console.log('Replaced', target, 'for token', token, 'in', partPath);
-        replacedAny = true;
-      } else {
-        console.warn('Found rId', rId, 'but no mapping in rels for token', token);
+      function updateQrPreview(slot, file) {
+        qrFiles[slot] = file || null;
+        if (qrUrls[slot]) { URL.revokeObjectURL(qrUrls[slot]); qrUrls[slot] = null; }
+        var img = slot === 'qr1' ? qr1Preview : qr2Preview;
+        var empty = slot === 'qr1' ? qr1Empty : qr2Empty;
+        if (file) {
+          qrUrls[slot] = URL.createObjectURL(file);
+          img.src = qrUrls[slot];
+          img.style.display = 'block';
+          empty.style.display = 'none';
+        } else {
+          img.removeAttribute('src');
+          img.style.display = 'none';
+          empty.style.display = 'block';
+        }
+        refreshLiveSheet();
       }
-    }
-  }
-  return replacedAny;
-}
 
-/* ---------- Wiring: preview + mutual exclusion ---------- */
-document.getElementById('templateSelect').addEventListener('change', function(){
-  updateTemplatePreview();
-});
-updateTemplatePreview();
+      var drop1 = Shared.wireDropzone(document.getElementById('qr1Zone'), qr1Input, function (f) { updateQrPreview('qr1', f); });
+      var drop2 = Shared.wireDropzone(document.getElementById('qr2Zone'), qr2Input, function (f) { updateQrPreview('qr2', f); });
 
-/* ---------- Main generation (modified to call alt-text routine) ---------- */
-document.getElementById('runBtn').addEventListener('click', runGenerate);
+      swapQrBtn.addEventListener('click', function () {
+        if (!qrFiles.qr1 && !qrFiles.qr2) return;
+        var tmp = qrFiles.qr1;
+        qrFiles.qr1 = qrFiles.qr2;
+        qrFiles.qr2 = tmp;
 
-async function runGenerate(){
-  try {
-    setStatus('');
-    updateProgress(3, 'Starting…');
+        function setInputFile(input, file) {
+          try {
+            var dt = new DataTransfer();
+            if (file) dt.items.add(file);
+            input.files = dt.files;
+          } catch (e) {}
+        }
+        setInputFile(qr1Input, qrFiles.qr1);
+        setInputFile(qr2Input, qrFiles.qr2);
+        drop1.refresh();
+        drop2.refresh();
+      });
 
-    var cust = (document.getElementById('customerInput').value || '').trim();
-    var shared = (document.getElementById('emailInput').value || '').trim();
-    var stockRaw = (document.getElementById('stockroomInput').value || '').trim();
-    var qr1File = document.getElementById('qr1').files[0];
-    var qr2File = document.getElementById('qr2').files[0];
-
-    if(!cust){ setStatus('Customer name required.', true); updateProgress(0,'Missing customer'); return; }
-    if(!stockRaw){ setStatus('Enter at least one stockroom line.', true); updateProgress(0,'Missing stockrooms'); return; }
-    if(!qr1File || !qr2File){ setStatus('Please select both QR PNGs.', true); updateProgress(0,'Missing QR images'); return; }
-
-    var lines = stockRaw.split(/\r?\n/).map(function(l){ return l.trim(); }).filter(Boolean);
-    if (lines.length === 0){ setStatus('No valid stockroom lines.', true); updateProgress(0,'No stockrooms'); return; }
-
-    updateProgress(10, 'Reading template & images…');
-
-    // load template & QR images
-    var tplBuf = await loadTemplateArrayBuffer();
-    var png1Buf = await readAsArrayBufferPromise(qr1File);
-    var png2Buf = await readAsArrayBufferPromise(qr2File);
-
-    updateProgress(28, 'Preparing to generate signs…');
-
-    var total = lines.length;
-    var outZip = (total > 1) ? new JSZip() : null;
-
-    for (var idx = 0; idx < total; idx++){
-      var stock = lines[idx];
-      var base = 33 + Math.round((idx/total) * 57);
-      updateProgress(base, 'Generating: ' + stock);
-
-      // fresh template zip for each file
-      var piz = new PizZip(tplBuf);
-
-      // text replacements
-      var replacements = {};
-      replacements['{{CustomerName}}'] = cust;
-      replacements['CustomerName'] = cust;
-      replacements['{{SharedEmail}}'] = shared;
-      replacements['SharedEmail'] = shared;
-      if (!shared) {
-        replacements['Shared Email:'] = '';
-        replacements['Shared Email'] = '';
-        replacements['Shared email:'] = '';
-        replacements['SharedEmail:'] = '';
+      function updateTemplateUI() {
+        var tpl = TEMPLATES[templateSelect.value];
+        if (!tpl) {
+          emailInput.disabled = false;
+          emailHint.textContent = '(leave blank for no-email templates)';
+        } else if (!tpl.hasEmail) {
+          emailInput.disabled = true;
+          emailHint.textContent = '(not used by this template)';
+        } else {
+          emailInput.disabled = false;
+          emailHint.textContent = '(included on this template)';
+        }
+        refreshLiveSheet();
       }
-      replacements['{{StockroomName}}'] = stock;
-      replacements['StockroomName'] = stock;
+      templateSelect.addEventListener('change', updateTemplateUI);
+      customerInput.addEventListener('input', refreshLiveSheet);
+      emailInput.addEventListener('input', refreshLiveSheet);
+      updateTemplateUI();
 
-      // === NEW: alt-text based replacements for embedded QR drawings ===
-      try {
-        ensurePngContentType(piz);
-        var did1 = await replaceTokenByAltText(piz, 'ReplaceQR1', png1Buf);
-        var did2 = await replaceTokenByAltText(piz, 'ReplaceQR2', png2Buf);
+      function updateStockStats() {
+        var lines = getStockroomLines();
+        refreshLiveSheet();
+        if (!lines.length) { stockStats.innerHTML = ''; return; }
+        var seen = new Set(), dups = 0;
+        lines.forEach(function (l) {
+          var k = l.toLowerCase();
+          if (seen.has(k)) dups++;
+          else seen.add(k);
+        });
+        var html = '<span class="stat-pill">' + lines.length + ' Sign' + (lines.length === 1 ? '' : 's') + '</span>';
+        if (dups > 0) html += '<span class="stat-pill warn-pill">' + dups + ' duplicate name' + (dups === 1 ? '' : 's') + ' (will auto-number filenames)</span>';
+        stockStats.innerHTML = html;
+      }
+      stockroomInput.addEventListener('input', updateStockStats);
+
+      /* Normalize uploaded image (PNG/JPG/WebP) to PNG Uint8Array */
+      async function fileToPngBytes(file) {
+        if (file.type === 'image/png') {
+          return new Uint8Array(await file.arrayBuffer());
+        }
+        return await new Promise(function (resolve, reject) {
+          var img = new Image();
+          var objUrl = URL.createObjectURL(file);
+          img.onload = function () {
+            try {
+              var canvas = document.createElement('canvas');
+              canvas.width = img.naturalWidth;
+              canvas.height = img.naturalHeight;
+              var ctx = canvas.getContext('2d');
+              ctx.drawImage(img, 0, 0);
+              canvas.toBlob(function (blob) {
+                URL.revokeObjectURL(objUrl);
+                if (!blob) return reject(new Error('Could not convert ' + file.name + ' to PNG.'));
+                blob.arrayBuffer().then(function (ab) { resolve(new Uint8Array(ab)); }, reject);
+              }, 'image/png');
+            } catch (e) {
+              URL.revokeObjectURL(objUrl);
+              reject(e);
+            }
+          };
+          img.onerror = function () {
+            URL.revokeObjectURL(objUrl);
+            reject(new Error('Could not read image: ' + file.name));
+          };
+          img.src = objUrl;
+        });
+      }
+
+      /* Safe DOM-based text replacement that handles Word run-splitting without corrupting XML */
+      function replaceTokensInWordXml(xmlText, pairs) {
+        var parser = new DOMParser();
+        var doc = parser.parseFromString(xmlText, 'application/xml');
+        if (doc.getElementsByTagName('parsererror').length > 0) return xmlText;
+
+        var paragraphs = doc.getElementsByTagNameNS(W_NS, 'p');
+        var changed = false;
+
+        for (var p = 0; p < paragraphs.length; p++) {
+          var tNodes = Array.prototype.slice.call(paragraphs[p].getElementsByTagNameNS(W_NS, 't'));
+          if (!tNodes.length) continue;
+
+          var fullText = tNodes.map(function (t) { return t.textContent || ''; }).join('');
+          var updated = fullText;
+
+          for (var k = 0; k < pairs.length; k++) {
+            var token = pairs[k][0];
+            var val = pairs[k][1];
+            if (updated.indexOf(token) !== -1) {
+              updated = updated.split(token).join(val);
+            }
+          }
+
+          if (updated !== fullText) {
+            changed = true;
+            var simpleOk = true;
+            var snapshot = tNodes.map(function (t) { return t.textContent || ''; });
+            var perNode = snapshot.slice();
+            for (var k2 = 0; k2 < pairs.length; k2++) {
+              var tok = pairs[k2][0];
+              var v = pairs[k2][1];
+              var foundInSingle = false;
+              for (var n = 0; n < perNode.length; n++) {
+                if (perNode[n].indexOf(tok) !== -1) {
+                  perNode[n] = perNode[n].split(tok).join(v);
+                  foundInSingle = true;
+                }
+              }
+              if (!foundInSingle && perNode.join('').indexOf(tok) !== -1) {
+                simpleOk = false;
+                break;
+              }
+            }
+
+            if (simpleOk && perNode.join('') === updated) {
+              for (var n2 = 0; n2 < tNodes.length; n2++) {
+                tNodes[n2].textContent = perNode[n2];
+                tNodes[n2].setAttribute('xml:space', 'preserve');
+              }
+            } else {
+              tNodes[0].textContent = updated;
+              tNodes[0].setAttribute('xml:space', 'preserve');
+              for (var n3 = 1; n3 < tNodes.length; n3++) {
+                tNodes[n3].textContent = '';
+              }
+            }
+          }
+        }
+
+        if (!changed) return xmlText;
+        return new XMLSerializer().serializeToString(doc);
+      }
+
+      /* Alt-text QR media replacement */
+      function ensurePngContentType(zip) {
+        var ctFile = zip.file('[Content_Types].xml');
+        if (!ctFile) return Promise.resolve();
+        return ctFile.async('string').then(function (ct) {
+          if (!/Extension="png"/i.test(ct)) {
+            ct = ct.replace('</Types>', '<Default Extension="png" ContentType="image/png"/></Types>');
+            zip.file('[Content_Types].xml', ct);
+          }
+        });
+      }
+
+      function parseRelsMap(relsText) {
+        var map = {};
+        if (!relsText) return map;
+        var re = /<Relationship[^>]*Id=["'](rId[^"']+)["'][^>]*Target=["']([^"']+)["'][^>]*>/ig;
+        var m;
+        while ((m = re.exec(relsText))) {
+          map[m[1]] = m[2].replace(/^\/?/, '');
+        }
+        return map;
+      }
+
+      function findRIdsForAltToken(xmlText, token) {
+        var out = [];
+        var re = new RegExp('<wp:docPr[^>]*(?:descr=["\']' + token + '["\']|name=["\']' + token + '["\'])[^>]*>', 'gi');
+        var m;
+        while ((m = re.exec(xmlText))) {
+          var windowText = xmlText.slice(m.index, m.index + 20000);
+          var blip = windowText.match(/<a:blip[^>]*r:embed=["'](rId[^"']+)["'][^>]*>/i);
+          if (blip && blip[1]) out.push(blip[1]);
+        }
+        return out;
+      }
+
+      async function replaceQrImages(zip, png1, png2) {
+        await ensurePngContentType(zip);
+        var relsFile = zip.file('word/_rels/document.xml.rels');
+        var relsText = relsFile ? await relsFile.async('string') : '';
+        var relMap = parseRelsMap(relsText);
+
+        var contentParts = Object.keys(zip.files).filter(function (p) {
+          return /^word\/(document|header\d+|footer\d+)\.xml$/i.test(p);
+        });
+
+        var did1 = false, did2 = false;
+        for (var i = 0; i < contentParts.length; i++) {
+          var xml = await zip.file(contentParts[i]).async('string');
+          var rIds1 = findRIdsForAltToken(xml, 'ReplaceQR1');
+          rIds1.forEach(function (rId) {
+            if (relMap[rId]) { zip.file('word/' + relMap[rId], png1); did1 = true; }
+          });
+          var rIds2 = findRIdsForAltToken(xml, 'ReplaceQR2');
+          rIds2.forEach(function (rId) {
+            if (relMap[rId]) { zip.file('word/' + relMap[rId], png2); did2 = true; }
+          });
+        }
+
         if (!did1 || !did2) {
-          // fallback: if alt-text not present for one or both, try to overwrite likely media targets (existing behavior)
-          var media = listFilesWithPrefix(piz, 'word/media/').map(function(p){ return p.replace('word/',''); });
-          if (!did1 && media[0]) overwriteMedia(piz, media[0], png1Buf);
-          if (!did2 && media[1]) overwriteMedia(piz, media[1], png2Buf);
+          var media = Object.keys(zip.files)
+            .filter(function (p) { return p.indexOf('word/media/') === 0 && !zip.files[p].dir; })
+            .sort();
+          if (!did1 && media[0]) zip.file(media[0], png1);
+          if (!did2 && media[1]) zip.file(media[1], png2);
         }
-      } catch (e){
-        console.warn('Alt-text replacement failed, falling back to media overwrite.', e);
-        var media = listFilesWithPrefix(piz, 'word/media/').map(function(p){ return p.replace('word/',''); });
-        if (media[0]) overwriteMedia(piz, media[0], png1Buf);
-        if (media[1]) overwriteMedia(piz, media[1], png2Buf);
       }
 
-      // apply textual token replacements (this will also remove SharedEmail text when blank)
-      applyReplacementsToZip(piz, replacements);
+      async function runGenerate() {
+        var tplKey = templateSelect.value;
+        var tpl = TEMPLATES[tplKey];
+        var cust = (customerInput.value || '').trim();
+        var shared = tpl && tpl.hasEmail ? (emailInput.value || '').trim() : '';
+        var lines = getStockroomLines();
 
-      var uint8 = piz.generate({ type: 'uint8array' });
+        if (!tpl) { Shared.setStatus(statusEl, 'Please choose a saved template.', 'error'); return; }
+        if (!cust) { Shared.setStatus(statusEl, 'Customer Name is required.', 'error'); return; }
+        if (!lines.length) { Shared.setStatus(statusEl, 'Enter at least one stockroom name.', 'error'); return; }
+        if (!qrFiles.qr1 || !qrFiles.qr2) { Shared.setStatus(statusEl, 'Please upload both Contact QR and Add/Delete QR images.', 'error'); return; }
 
-      var filename = sanitizeFilename(stock) + '.docx';
+        if (tpl.hasEmail && !shared) {
+          var proceed = window.confirm('You selected a "with email" template, but Shared Email is blank. Continue anyway?');
+          if (!proceed) return;
+        }
 
-      if (outZip){
-        outZip.file(filename, uint8);
-      } else {
-        var blob = new Blob([uint8], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
-        saveAs(blob, filename);
+        runBtn.disabled = true;
+        resetBtn.disabled = true;
+        Shared.setStatus(statusEl, '');
+        progress.set(6, 'Loading template & QR images...');
+
+        try {
+          var loaded = await Shared.fetchBinaryTemplate(tpl.localUrl, tpl.fallbackUrl, tpl.label);
+          var png1 = await fileToPngBytes(qrFiles.qr1);
+          var png2 = await fileToPngBytes(qrFiles.qr2);
+
+          progress.set(22, 'Preparing signs...');
+          var total = lines.length;
+          var outZip = total > 1 ? new JSZip() : null;
+          var usedNames = new Set();
+          var singleBlob = null, singleName = '';
+
+          for (var i = 0; i < total; i++) {
+            var stock = lines[i];
+            progress.set(25 + Math.round((i / total) * 65), 'Generating (' + (i + 1) + '/' + total + '): ' + stock);
+
+            var zip = await JSZip.loadAsync(loaded.buffer.slice(0));
+            await replaceQrImages(zip, png1, png2);
+
+            var pairs = [
+              ['{{CustomerName}}', cust],
+              ['CustomerName', cust],
+              ['{{SharedEmail}}', shared],
+              ['SharedEmail', shared],
+              ['{{StockroomName}}', stock],
+              ['StockroomName', stock]
+            ];
+            if (!shared) {
+              pairs.push(['Shared Email:', ''], ['Shared Email', ''], ['Shared email:', ''], ['SharedEmail:', '']);
+            }
+
+            var xmlParts = Object.keys(zip.files).filter(function (p) {
+              return /^word\/(document|header\d+|footer\d+)\.xml$/i.test(p);
+            });
+            for (var p = 0; p < xmlParts.length; p++) {
+              var xml = await zip.file(xmlParts[p]).async('string');
+              var newXml = replaceTokensInWordXml(xml, pairs);
+              zip.file(xmlParts[p], newXml);
+            }
+
+            var baseName = Shared.sanitizeFilename(stock) || ('Stockroom ' + (i + 1));
+            var fn = baseName + '.docx';
+            var dup = 2;
+            while (usedNames.has(fn.toLowerCase())) {
+              fn = baseName + ' (' + (dup++) + ').docx';
+            }
+            usedNames.add(fn.toLowerCase());
+
+            if (outZip) {
+              var u8 = await zip.generateAsync({ type: 'uint8array' });
+              outZip.file(fn, u8);
+            } else {
+              singleBlob = await zip.generateAsync({
+                type: 'blob',
+                mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+              });
+              singleName = fn;
+            }
+            await Shared.nextFrame();
+          }
+
+          if (outZip) {
+            progress.set(93, 'Packaging ZIP...');
+            var zipBlob = await outZip.generateAsync({ type: 'blob' });
+            var zipName = Shared.sanitizeFilename(tpl.label) + ' - stockrooms.zip';
+            Shared.downloadBlob(zipBlob, zipName);
+            progress.set(100, 'Done');
+            Shared.setStatus(statusEl, 'Done — downloaded ' + zipName + ' (' + total + ' signs).', 'success');
+          } else {
+            Shared.downloadBlob(singleBlob, singleName);
+            progress.set(100, 'Done');
+            Shared.setStatus(statusEl, 'Done — downloaded ' + singleName + '.', 'success');
+          }
+        } catch (err) {
+          console.error(err);
+          progress.reset('Error');
+          Shared.setStatus(statusEl, 'Error: ' + (err && err.message ? err.message : String(err)), 'error');
+        } finally {
+          runBtn.disabled = false;
+          resetBtn.disabled = false;
+        }
       }
 
-      var itemPercent = 33 + Math.round(((idx+1)/total) * 57);
-      updateProgress(itemPercent, 'Finished: ' + (idx+1) + ' / ' + total);
-      await new Promise(function(r){ setTimeout(r, 50); });
-    }
-
-    if (outZip){
-      updateProgress(92, 'Packaging ZIP…');
-      var zipBlob = await outZip.generateAsync({ type:'blob' });
-      var zname = getSelectedTemplateNameFallback() + ' - stockrooms.zip';
-      saveAs(zipBlob, zname);
-      updateProgress(100, 'Done - ZIP downloaded');
-      setStatus('Done - ZIP downloaded');
-    } else {
-      updateProgress(100, 'Done - file downloaded');
-      setStatus('Done - single sign downloaded');
-    }
-
-  } catch (e){
-    console.error(e);
-    setStatus('Error: ' + (e && e.message ? e.message : e), true);
-    updateProgress(0, 'Error');
-  }
-}
-</script>
+      runBtn.addEventListener('click', runGenerate);
+      resetBtn.addEventListener('click', function () {
+        templateSelect.value = '';
+        customerInput.value = '';
+        emailInput.value = '';
+        stockroomInput.value = '';
+        qr1Input.value = '';
+        qr2Input.value = '';
+        updateTemplateUI();
+        updateStockStats();
+        drop1.refresh();
+        drop2.refresh();
+        progress.reset('Idle');
+        Shared.setStatus(statusEl, '');
+      });
+    });
+  </script>
 </body>
 </html>

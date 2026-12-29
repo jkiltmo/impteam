@@ -1,194 +1,178 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title>Instructions Tool</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Site Document Tool</title>
 
-<script src="https://cdn.jsdelivr.net/npm/pizzip@3.1.6/dist/pizzip.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/docxtemplater@3.48.0/build/docxtemplater.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pizzip@3.1.6/dist/pizzip.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/docxtemplater@3.48.0/build/docxtemplater.js"></script>
 
-  <style>
-    .progressWrap { margin-top: 16px; background: rgba(255,255,255,0.06); border-radius: 8px; padding: 10px; }
-    .progressBar { width: 100%; height: 16px; background: rgba(0,0,0,0.08); border-radius: 8px; overflow: hidden; position: relative; }
-    .progressFill { height: 100%; width: 0%; background: linear-gradient(90deg,#00ffb3,#00aaff); border-radius: 8px; transition: width 300ms ease; }
-    .progressLabel { margin-top: 8px; font-size: 13px; color: #eaf6ff; display: block; }
-    .previewBox { margin-top: 8px; background: #fff; border-radius: 6px; padding: 8px; height: 420px; overflow: hidden; }
-    .previewBox iframe { width: 100%; height: 100%; border: none; }
-  </style>
   <link rel="stylesheet" href="site.css" />
   <script src="nav.js" defer></script>
+  <script src="shared.js" defer></script>
+
+  <style>
+    .previewBox { margin-top: 8px; background: #fff; border-radius: 7px; padding: 8px; height: 420px; overflow: hidden; }
+    .previewBox iframe { width: 100%; height: 100%; border: none; }
+  </style>
 </head>
 <body>
+  <div class="section">
+    <h1>Site Document Tool</h1>
+    <p class="small">Enter the Project ID and Customer Name to generate the site instructions document.</p>
 
+    <label for="templateSelect">Select Template</label>
+    <select id="templateSelect">
+      <option value="standard" selected>Standard Site Template</option>
+    </select>
 
-
-<div class="section">
-  <h1>Instructions Tool</h1>
-
-  <label>Select A Template Here</label>
-  <select id="templateSelect">
-    <option value="https://docs.google.com/document/d/13DdwUrl6bWQes9760g6wCNoAGmKcaWUo/export?format=docx">Standard Site Template</option>
-  </select>
-
-  <label>Template Preview</label>
-  <div class="previewBox">
-    <iframe id="templatePreview" loading="lazy" title="Template preview"></iframe>
-  </div>
-
-  <label>Project ID</label>
-  <input id="projectIdInput" type="text" placeholder="Enter Project ID" />
-
-  <label>Customer Name</label>
-  <input id="customerNameInput" type="text" placeholder="Enter Customer Name" />
-
-  <div class="row">
-    <button id="runBtn" class="button">Download Instructions</button>
-    <button id="resetBtn" type="button" class="button">Reset</button>
-  </div>
-
-  <div class="progressWrap" aria-hidden="false">
-    <div class="progressBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-      <div id="progressFill" class="progressFill"></div>
+    <label>Template Preview</label>
+    <div class="previewBox">
+      <iframe id="templatePreview" loading="lazy" title="Template preview"></iframe>
     </div>
-    <div id="progressLabel" class="progressLabel">Idle</div>
+
+    <div class="row">
+      <label>Project ID
+        <input id="projectIdInput" type="text" placeholder="Enter Project ID" />
+      </label>
+      <label>Customer Name
+        <input id="customerNameInput" type="text" placeholder="Enter Customer Name" />
+      </label>
+    </div>
+
+    <div class="row">
+      <button id="runBtn" class="primary">Download Site Document</button>
+      <button id="resetBtn" type="button" class="secondary">Reset</button>
+    </div>
+
+    <div class="progressWrap">
+      <div class="progressBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div id="progressFill" class="progressFill"></div>
+      </div>
+      <span id="progressLabel" class="progressLabel">Idle</span>
+    </div>
+
+    <div id="status" class="status"></div>
   </div>
 
-  <div id="status"></div>
-</div>
+  <script>
+    window.addEventListener('DOMContentLoaded', function () {
+      var Shared = window.ImpShared;
 
-<script>
-const TEMPLATE_URL = 'https://docs.google.com/document/d/13DdwUrl6bWQes9760g6wCNoAGmKcaWUo/export?format=docx';
-const TEMPLATE_PREVIEW = 'https://docs.google.com/document/d/13DdwUrl6bWQes9760g6wCNoAGmKcaWUo/preview';
+      var TEMPLATES = {
+        standard: {
+          label: 'Standard Site Template',
+          localUrl: 'templates/site-document.docx',
+          fallbackUrl: 'https://docs.google.com/document/d/13DdwUrl6bWQes9760g6wCNoAGmKcaWUo/export?format=docx',
+          previewUrl: 'https://docs.google.com/document/d/13DdwUrl6bWQes9760g6wCNoAGmKcaWUo/preview'
+        }
+      };
 
-const templateSelect = document.getElementById('templateSelect');
-const templatePreview = document.getElementById('templatePreview');
-const projectIdInput = document.getElementById('projectIdInput');
-const customerNameInput = document.getElementById('customerNameInput');
-const runBtn = document.getElementById('runBtn');
-const resetBtn = document.getElementById('resetBtn');
-const progressFill = document.getElementById('progressFill');
-const progressLabel = document.getElementById('progressLabel');
-const statusEl = document.getElementById('status');
+      var templateSelect = document.getElementById('templateSelect');
+      var templatePreview = document.getElementById('templatePreview');
+      var projectIdInput = document.getElementById('projectIdInput');
+      var customerNameInput = document.getElementById('customerNameInput');
+      var runBtn = document.getElementById('runBtn');
+      var resetBtn = document.getElementById('resetBtn');
+      var statusEl = document.getElementById('status');
+      var progress = Shared.createProgress(
+        document.getElementById('progressFill'),
+        document.getElementById('progressLabel')
+      );
 
-function setStatus(msg, warn) {
-  statusEl.textContent = msg || '';
-  statusEl.className = warn ? 'error' : 'success';
-}
+      Shared.warnIfFileProtocol(statusEl);
 
-function updateProgress(percent, label) {
-  const n = Math.max(0, Math.min(100, Math.round(percent)));
-  progressFill.style.width = n + '%';
-  progressFill.parentElement.setAttribute('aria-valuenow', n);
-  progressLabel.textContent = label || (n + '%');
-}
+      function updateTemplatePreview() {
+        var tpl = TEMPLATES[templateSelect.value] || TEMPLATES.standard;
+        templatePreview.src = tpl.previewUrl;
+      }
+      templateSelect.addEventListener('change', updateTemplatePreview);
+      updateTemplatePreview();
 
-function sanitizeFilename(s) {
-  return String(s || '')
-    .replace(/[\\/\?%*:|"<>]/g, '_')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 120);
-}
+      async function generateDocx() {
+        var projectId = (projectIdInput.value || '').trim();
+        var customerName = (customerNameInput.value || '').trim();
 
-function updateTemplatePreview() {
-  const selected = templateSelect.value || TEMPLATE_URL;
-  templatePreview.src = selected === TEMPLATE_URL ? TEMPLATE_PREVIEW : '';
-}
+        if (!projectId) {
+          Shared.setStatus(statusEl, 'Project ID is required.', 'error');
+          progress.reset('Missing Project ID');
+          projectIdInput.focus();
+          return;
+        }
+        if (!customerName) {
+          Shared.setStatus(statusEl, 'Customer Name is required.', 'error');
+          progress.reset('Missing Customer Name');
+          customerNameInput.focus();
+          return;
+        }
 
-templateSelect.addEventListener('change', updateTemplatePreview);
-updateTemplatePreview();
+        var tpl = TEMPLATES[templateSelect.value] || TEMPLATES.standard;
 
-async function loadTemplateArrayBuffer() {
-  const selected = templateSelect.value || TEMPLATE_URL;
-  const res = await fetch(selected, { cache: 'no-store' });
-  if (!res.ok) throw new Error(`Template download failed: HTTP ${res.status}`);
+        try {
+          runBtn.disabled = true;
+          resetBtn.disabled = true;
+          progress.set(15, 'Loading template...');
 
-  const ct = (res.headers.get('content-type') || '').toLowerCase();
-  if (ct.includes('text/html')) {
-    throw new Error('Template fetch returned HTML instead of DOCX. Make sure the file is shared as “Anyone with the link: Viewer”.');
-  }
+          var loaded = await Shared.fetchBinaryTemplate(tpl.localUrl, tpl.fallbackUrl, tpl.label);
 
-  return await res.arrayBuffer();
-}
+          progress.set(50, 'Replacing tokens...');
+          var zip = new PizZip(loaded.buffer);
+          var doc = new window.docxtemplater(zip, {
+            paragraphLoop: true,
+            linebreaks: true,
+            delimiters: { start: '[[', end: ']]' }
+          });
 
-async function generateFromBuffer(tplBuf, projectId, customerName) {
-  const zip = new PizZip(tplBuf);
-  const doc = new window.docxtemplater(zip, {
-    paragraphLoop: true,
-    linebreaks: true,
-    delimiters: { start: '[[', end: ']]' }
-  });
+          doc.render({
+            projectid: projectId,
+            PROJECTID: projectId,
+            ProjectID: projectId,
+            CUSTOMERNAME: customerName,
+            CustomerName: customerName
+          });
 
-  doc.setData({
-    projectid: projectId,
-    CUSTOMERNAME: customerName,
-    CustomerName: customerName
-  });
+          progress.set(82, 'Building DOCX...');
+          var uint8 = doc.getZip().generate({
+            type: 'uint8array',
+            mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+          });
+          var blob = new Blob([uint8], {
+            type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+          });
 
-  doc.render();
+          var filename = Shared.sanitizeFilename(customerName) + ' Site Document.docx';
+          Shared.downloadBlob(blob, filename);
 
-  return doc.getZip().generate({
-    type: 'uint8array',
-    mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-  });
-}
+          progress.set(100, 'Done');
+          Shared.setStatus(statusEl, 'Done — downloaded ' + filename + '.', 'success');
+        } catch (err) {
+          console.error(err);
+          progress.reset('Error');
+          Shared.setStatus(statusEl, 'Error: ' + (err && err.message ? err.message : String(err)), 'error');
+        } finally {
+          runBtn.disabled = false;
+          resetBtn.disabled = false;
+        }
+      }
 
-async function generateDocx() {
-  const projectId = (projectIdInput.value || '').trim();
-  const customerName = (customerNameInput.value || '').trim();
+      runBtn.addEventListener('click', generateDocx);
 
-  if (!projectId) {
-    setStatus('Project ID is required.', true);
-    updateProgress(0, 'Missing Project ID');
-    return;
-  }
-  if (!customerName) {
-    setStatus('Customer Name is required.', true);
-    updateProgress(0, 'Missing Customer Name');
-    return;
-  }
+      [projectIdInput, customerNameInput].forEach(function (el) {
+        el.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter') { e.preventDefault(); generateDocx(); }
+        });
+      });
 
-  try {
-    runBtn.disabled = true;
-    updateProgress(10, 'Downloading template…');
-    const tplBuf = await loadTemplateArrayBuffer();
-
-    updateProgress(45, 'Replacing tokens…');
-    const uint8 = await generateFromBuffer(tplBuf, projectId, customerName);
-
-    updateProgress(80, 'Building DOCX…');
-    const blob = new Blob([uint8], {
-      type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+      resetBtn.addEventListener('click', function () {
+        projectIdInput.value = '';
+        customerNameInput.value = '';
+        templateSelect.selectedIndex = 0; // Keeps Standard Site Template selected!
+        updateTemplatePreview();
+        Shared.setStatus(statusEl, '');
+        progress.reset('Idle');
+      });
     });
-
-    const filename = `${sanitizeFilename(customerName)} Site Document.docx`;
-    saveAs(blob, filename);
-
-    updateProgress(100, 'Done');
-    setStatus(`Done - downloaded ${filename}`);
-  } catch (e) {
-    console.error(e);
-    setStatus(`Error: ${e && e.message ? e.message : e}`, true);
-    updateProgress(0, 'Error');
-  } finally {
-    runBtn.disabled = false;
-  }
-}
-
-runBtn.addEventListener('click', generateDocx);
-
-resetBtn.addEventListener('click', () => {
-  projectIdInput.value = '';
-  customerNameInput.value = '';
-  templateSelect.value = '';
-  updateTemplatePreview();
-  statusEl.textContent = '';
-  statusEl.className = '';
-  updateProgress(0, 'Idle');
-});
-
-</script>
+  </script>
 </body>
 </html>

@@ -5,142 +5,250 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sign-In QR Tool</title>
 
-  <!-- QR code library -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-
-  <style>
-    .previewBox { margin-top: 12px; background: #fff; border-radius: 6px; padding: 16px; display: flex; justify-content: center; align-items: center; min-height: 300px; }
-    .previewBox img, .previewBox canvas { display: block; }
-    .previewBox .placeholder { color: #888; font-size: 14px; }
-    .encoded { font-family: Consolas, "Courier New", monospace; word-break: break-all; }
-    .encoded .tab { background: #0b72ff; color: #fff; border-radius: 4px; padding: 0 6px; margin: 0 2px; }
-  </style>
   <link rel="stylesheet" href="site.css" />
   <script src="nav.js" defer></script>
+  <script src="shared.js" defer></script>
+
+  <style>
+    .pw-row { display: flex; gap: 8px; align-items: center; }
+    .pw-row input { flex: 1; }
+    .pw-row button { margin-top: 6px; white-space: nowrap; }
+    .previewBox {
+      margin-top: 12px;
+      background: #ffffff;
+      border-radius: 8px;
+      padding: 20px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 340px;
+    }
+    .previewBox canvas { display: block; max-width: 100%; height: auto; border-radius: 4px; }
+    .previewBox .placeholder { color: #64748b; font-size: 14px; }
+    .encoded { font-family: Consolas, "Courier New", monospace; word-break: break-all; }
+    .encoded .tab { background: #0b4f9c; color: #fff; border-radius: 4px; padding: 1px 6px; margin: 0 3px; font-size: 0.85em; }
+    #qrScratch { position: absolute; left: -9999px; top: -9999px; visibility: hidden; }
+  </style>
 </head>
 <body>
-
-
-
   <div class="wrap">
     <h1>Sign-In QR Tool</h1>
     <p class="hint">
-      Enter a username and password. This will create a QR Code that can be scanned to sign into the ULSIM app.
+      Enter a username and password to create a scannable QR code (with a proper white quiet-zone border) for signing into the ULSIM app.
     </p>
 
     <label for="usernameInput">Username</label>
     <input id="usernameInput" type="text" placeholder="Enter username" autocomplete="off" />
 
     <label for="passwordInput">Password</label>
-    <input id="passwordInput" type="text" placeholder="Enter password" autocomplete="off" />
-
-    <div class="row">
-      <button id="generateBtn" class="button">Generate QR Code</button>
-      <button id="downloadBtn" class="button" disabled>Download PNG</button>
+    <div class="pw-row">
+      <input id="passwordInput" type="password" placeholder="Enter password" autocomplete="off" />
+      <button id="togglePwBtn" type="button" class="secondary">Show</button>
     </div>
 
-    <div id="status"></div>
+    <label class="inline-check">
+      <input id="captionCheck" type="checkbox" />
+      Include username caption underneath the QR code
+    </label>
+
+    <div class="row">
+      <button id="generateBtn" class="primary">Generate QR Code</button>
+      <button id="downloadBtn" class="secondary" disabled>Download PNG</button>
+      <button id="copyImgBtn" class="secondary" disabled>Copy Image</button>
+      <button id="printBtn" class="secondary" disabled>Print</button>
+      <button id="clearBtn" type="button" class="secondary">Clear</button>
+    </div>
+
+    <div id="status" class="status"></div>
 
     <h2>QR Code</h2>
     <div class="hint encoded" id="encodedPreview">Nothing generated yet.</div>
     <div class="previewBox" id="qrcode">
       <span class="placeholder">Your QR code will appear here.</span>
     </div>
+    <div id="qrScratch" aria-hidden="true"></div>
   </div>
 
   <script>
-    const usernameInput = document.getElementById('usernameInput');
-    const passwordInput = document.getElementById('passwordInput');
-    const generateBtn = document.getElementById('generateBtn');
-    const downloadBtn = document.getElementById('downloadBtn');
-    const statusEl = document.getElementById('status');
-    const encodedPreview = document.getElementById('encodedPreview');
-    const qrContainer = document.getElementById('qrcode');
+    window.addEventListener('DOMContentLoaded', function () {
+      var Shared = window.ImpShared;
+      var TAB = '\t';
 
-    const TAB = '\t';
-    let lastUsername = '';
+      var usernameInput = document.getElementById('usernameInput');
+      var passwordInput = document.getElementById('passwordInput');
+      var togglePwBtn = document.getElementById('togglePwBtn');
+      var captionCheck = document.getElementById('captionCheck');
+      var generateBtn = document.getElementById('generateBtn');
+      var downloadBtn = document.getElementById('downloadBtn');
+      var copyImgBtn = document.getElementById('copyImgBtn');
+      var printBtn = document.getElementById('printBtn');
+      var clearBtn = document.getElementById('clearBtn');
+      var statusEl = document.getElementById('status');
+      var encodedPreview = document.getElementById('encodedPreview');
+      var qrContainer = document.getElementById('qrcode');
+      var qrScratch = document.getElementById('qrScratch');
 
-    function setStatus(msg, isError) {
-      statusEl.textContent = msg || '';
-      statusEl.className = isError ? 'error' : 'success';
-    }
+      var pwVisible = false;
+      var lastUsername = '';
+      var lastPassword = '';
+      var finalCanvas = null;
 
-    function sanitizeFilename(s) {
-      return String(s || '')
-        .replace(/[\\/\?%*:|"<>]/g, '_')
-        .replace(/\s+/g, ' ')
-        .trim()
-        .slice(0, 120);
-    }
-
-    // Show the encoded text with the tab drawn as a visible chip
-    function showEncodedPreview(username, password) {
-      encodedPreview.innerHTML =
-        escapeHtml(username) +
-        '<span class="tab">Tab</span>' +
-        escapeHtml(password);
-    }
-
-    function escapeHtml(s) {
-      return String(s)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
-    }
-
-    function generateQR() {
-      const username = usernameInput.value;
-      const password = passwordInput.value;
-
-      if (!username) {
-        setStatus('Username is required.', true);
-        return;
-      }
-      if (!password) {
-        setStatus('Password is required.', true);
-        return;
+      function updateEncodedPreview() {
+        if (!lastUsername && !lastPassword) {
+          encodedPreview.textContent = 'Nothing generated yet.';
+          return;
+        }
+        var pwShown = pwVisible ? lastPassword : '•'.repeat(Math.max(6, lastPassword.length));
+        encodedPreview.innerHTML =
+          Shared.escapeHtml(lastUsername) +
+          '<span class="tab">Tab</span>' +
+          Shared.escapeHtml(pwShown);
       }
 
-      const text = username + TAB + password;
-
-      // Reset the preview box and render a fresh QR code
-      qrContainer.innerHTML = '';
-      new QRCode(qrContainer, {
-        text: text,
-        width: 280,
-        height: 280,
-        correctLevel: QRCode.CorrectLevel.M
+      togglePwBtn.addEventListener('click', function () {
+        pwVisible = !pwVisible;
+        passwordInput.type = pwVisible ? 'text' : 'password';
+        togglePwBtn.textContent = pwVisible ? 'Hide' : 'Show';
+        updateEncodedPreview();
       });
 
-      lastUsername = username;
-      showEncodedPreview(username, password);
-      downloadBtn.disabled = false;
-      setStatus('QR code generated. Scan it into the Username field to sign in.');
-    }
+      function renderPaddedCanvas(sourceCanvas, username, withCaption) {
+        var quietZone = 32;
+        var qrSize = sourceCanvas.width;
+        var captionHeight = withCaption ? 40 : 0;
 
-    function downloadQR() {
-      const canvas = qrContainer.querySelector('canvas');
-      const img = qrContainer.querySelector('img');
-      const dataUrl = canvas ? canvas.toDataURL('image/png') : (img ? img.src : null);
-      if (!dataUrl) {
-        setStatus('Generate a QR code first.', true);
-        return;
+        var out = document.createElement('canvas');
+        out.width = qrSize + (quietZone * 2);
+        out.height = qrSize + (quietZone * 2) + captionHeight;
+
+        var ctx = out.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, out.width, out.height);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(sourceCanvas, quietZone, quietZone, qrSize, qrSize);
+
+        if (withCaption && username) {
+          ctx.fillStyle = '#111827';
+          ctx.font = 'bold 18px "Segoe UI", Arial, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(username, out.width / 2, qrSize + quietZone + (captionHeight / 2) + 4, out.width - 24);
+        }
+        return out;
       }
-      const a = document.createElement('a');
-      a.href = dataUrl;
-      a.download = (sanitizeFilename(lastUsername) || 'sign-in') + ' sign-in QR.png';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-    }
 
-    generateBtn.addEventListener('click', generateQR);
-    downloadBtn.addEventListener('click', downloadQR);
+      function generateQR() {
+        var username = usernameInput.value;
+        var password = passwordInput.value;
 
-    // Allow Enter in either field to generate
-    [usernameInput, passwordInput].forEach(function (el) {
-      el.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter') { e.preventDefault(); generateQR(); }
+        if (!username) { Shared.setStatus(statusEl, 'Username is required.', 'error'); usernameInput.focus(); return; }
+        if (!password) { Shared.setStatus(statusEl, 'Password is required.', 'error'); passwordInput.focus(); return; }
+
+        var warnings = [];
+        if (username !== username.trim()) warnings.push('Username has leading or trailing spaces.');
+        if (password !== password.trim()) warnings.push('Password has leading or trailing spaces.');
+
+        try {
+          qrScratch.innerHTML = '';
+          new QRCode(qrScratch, {
+            text: username + TAB + password,
+            width: 280,
+            height: 280,
+            correctLevel: QRCode.CorrectLevel.M
+          });
+
+          var rawCanvas = qrScratch.querySelector('canvas');
+          if (!rawCanvas) throw new Error('QR canvas failed to render.');
+
+          finalCanvas = renderPaddedCanvas(rawCanvas, username.trim(), captionCheck.checked);
+          qrContainer.innerHTML = '';
+          qrContainer.appendChild(finalCanvas);
+
+          lastUsername = username;
+          lastPassword = password;
+          updateEncodedPreview();
+
+          downloadBtn.disabled = false;
+          copyImgBtn.disabled = false;
+          printBtn.disabled = false;
+
+          if (warnings.length) {
+            Shared.setStatus(statusEl, 'QR generated — Note: ' + warnings.join(' '), 'warning');
+          } else {
+            Shared.setStatus(statusEl, 'QR code generated with white quiet-zone border. Scan into the Username field to sign in.', 'success');
+          }
+        } catch (err) {
+          console.error(err);
+          Shared.setStatus(statusEl, 'Error generating QR code: ' + (err && err.message ? err.message : String(err)), 'error');
+        }
+      }
+
+      captionCheck.addEventListener('change', function () {
+        if (lastUsername && lastPassword) generateQR();
+      });
+
+      downloadBtn.addEventListener('click', function () {
+        if (!finalCanvas) return;
+        finalCanvas.toBlob(function (blob) {
+          if (!blob) return;
+          var name = (Shared.sanitizeFilename(lastUsername) || 'sign-in') + ' sign-in QR.png';
+          Shared.downloadBlob(blob, name);
+        }, 'image/png');
+      });
+
+      copyImgBtn.addEventListener('click', function () {
+        if (!finalCanvas) return;
+        if (!navigator.clipboard || typeof window.ClipboardItem === 'undefined') {
+          Shared.setStatus(statusEl, 'Image clipboard copy is not supported in this browser — use Download PNG instead.', 'warning');
+          return;
+        }
+        finalCanvas.toBlob(async function (blob) {
+          try {
+            await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+            var orig = copyImgBtn.textContent;
+            copyImgBtn.textContent = 'Copied!';
+            setTimeout(function () { copyImgBtn.textContent = orig; }, 1600);
+          } catch (e) {
+            Shared.setStatus(statusEl, 'Could not copy image to clipboard — use Download PNG instead.', 'warning');
+          }
+        }, 'image/png');
+      });
+
+      printBtn.addEventListener('click', function () {
+        if (!finalCanvas) return;
+        var dataUrl = finalCanvas.toDataURL('image/png');
+        var win = window.open('', '_blank', 'width=520,height=620');
+        if (!win) { Shared.setStatus(statusEl, 'Popup blocked — allow popups to print.', 'warning'); return; }
+        win.document.write(
+          '<!doctype html><html><head><title>ULSIM Sign-In QR</title>' +
+          '<style>body{font-family:"Segoe UI",Arial,sans-serif;text-align:center;padding:36px;}img{max-width:340px;border:1px solid #e5e7eb;border-radius:8px;}h2{margin:0 0 14px;}</style>' +
+          '</head><body><h2>ULSIM App Sign-In</h2><img id="qrPrintImg" src="' + dataUrl + '" /></body></html>'
+        );
+        win.document.close();
+        win.focus();
+        setTimeout(function () { win.print(); }, 200);
+      });
+
+      clearBtn.addEventListener('click', function () {
+        usernameInput.value = '';
+        passwordInput.value = '';
+        lastUsername = '';
+        lastPassword = '';
+        finalCanvas = null;
+        qrContainer.innerHTML = '<span class="placeholder">Your QR code will appear here.</span>';
+        encodedPreview.textContent = 'Nothing generated yet.';
+        downloadBtn.disabled = true;
+        copyImgBtn.disabled = true;
+        printBtn.disabled = true;
+        Shared.setStatus(statusEl, '');
+      });
+
+      generateBtn.addEventListener('click', generateQR);
+      [usernameInput, passwordInput].forEach(function (el) {
+        el.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter') { e.preventDefault(); generateQR(); }
+        });
       });
     });
   </script>

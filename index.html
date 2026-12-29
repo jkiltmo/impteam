@@ -5,41 +5,41 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Implementation Team Tools</title>
 
-  <!-- Icon font -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
-
   <style>
+    * { box-sizing: border-box; }
     body {
-      font-family: Arial, Helvetica, sans-serif;
+      font-family: "Segoe UI", Arial, Helvetica, sans-serif;
       margin: 0;
       padding: 0;
       background: #1789e0;
       color: #222;
+      -webkit-font-smoothing: antialiased;
     }
 
     header {
       color: #ffffff;
-      padding: 28px 16px 8px;
+      padding: 30px 16px 8px;
       text-align: center;
     }
     .header-inner { max-width: 1100px; margin: 0 auto; padding: 0 16px; }
-    .header-inner h1 { margin: 0; font-size: 28px; }
-    .header-inner p { margin: 6px 0 0; opacity: 0.9; font-size: 15px; }
+    .header-inner h1 { margin: 0; font-size: 28px; font-weight: 700; }
+    .header-inner p { margin: 6px 0 0; opacity: 0.92; font-size: 14.5px; }
 
     main {
-      max-width: 1000px;
-      margin: 24px auto 36px;
+      max-width: 1040px;
+      margin: 22px auto 40px;
       padding: 0 16px;
     }
 
     .group { margin-bottom: 28px; }
     .group h2 {
       color: #ffffff;
-      font-size: 18px;
+      font-size: 17px;
       font-weight: 600;
       margin: 0 0 12px;
       padding-bottom: 6px;
-      border-bottom: 1px solid rgba(255,255,255,0.25);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.28);
     }
 
     .cards {
@@ -48,31 +48,27 @@
       gap: 14px;
     }
 
-    /* Make the whole tile act as the button */
-    .card-link {
-      text-decoration: none;
-      color: inherit;
-    }
+    .card-link { display: flex; text-decoration: none; color: inherit; }
 
     .card {
       position: relative;
+      width: 100%;
       background: #ffffff;
       border: 1px solid #e6e8ec;
       border-radius: 12px;
-      padding: 14px 16px;
+      padding: 14px 32px 14px 16px;
       display: flex;
       align-items: center;
       gap: 14px;
-      min-height: 64px;
-      box-sizing: border-box;
-      transition: all .15s ease;
+      min-height: 68px;
+      transition: transform .15s ease, border-color .15s ease, box-shadow .15s ease;
       cursor: pointer;
     }
 
     .card:hover {
       transform: translateY(-3px);
       border-color: #0b74de;
-      box-shadow: 0 8px 20px rgba(0,0,0,0.08);
+      box-shadow: 0 10px 22px rgba(0, 0, 0, 0.12);
     }
 
     .card .icon {
@@ -83,8 +79,8 @@
       text-align: center;
     }
 
-    .card h3 { margin: 0; font-size: 16px; font-weight: 600; color: #1f2937; }
-    .card p { margin: 2px 0 0; font-size: 13px; color: #6b7280; }
+    .card h3 { margin: 0; font-size: 15.5px; font-weight: 600; color: #1f2937; }
+    .card p { margin: 3px 0 0; font-size: 13px; color: #6b7280; }
 
     .card .ext {
       position: absolute;
@@ -143,7 +139,7 @@
           </div>
         </a>
 
-       <a class="card-link" href="aisle.html">
+        <a class="card-link" href="aisle.html">
           <div class="card">
             <i class="ti ti-clipboard-text icon" aria-hidden="true"></i>
             <div>
@@ -152,7 +148,7 @@
             </div>
           </div>
         </a>
-        
+
         <a class="card-link" href="instructions.html">
           <div class="card">
             <i class="ti ti-file-description icon" aria-hidden="true"></i>
@@ -165,7 +161,7 @@
 
         <a class="card-link" href="company.html">
           <div class="card">
-            <i class="ti ti-file-description icon" aria-hidden="true"></i>
+            <i class="ti ti-building icon" aria-hidden="true"></i>
             <div>
               <h3>Company Creation Tool</h3>
               <p>Create ULS IM Company Creation Form</p>
@@ -189,7 +185,7 @@
             <div>
               <h3>Kilbury QR Gen</h3>
               <p>Downloads the full QR Generator</p>
-            </div>    
+            </div>
           </div>
         </a>
 
@@ -199,9 +195,16 @@
             <div>
               <h3>ULS Quick Labels</h3>
               <p>Downloads ULS Quick Labels app</p>
-            </div>    
+            </div>
           </div>
         </a>
+
+      </div>
+    </section>
+
+    <section class="group">
+      <h2>Billing Tools</h2>
+      <div class="cards">
 
         <a class="card-link" href="RGNBilling.html">
           <div class="card">
@@ -274,12 +277,12 @@
             <i class="ti ti-external-link ext" aria-hidden="true"></i>
             <i class="ti ti-folder icon" aria-hidden="true"></i>
             <div>
-              <h3>Cross Reference & DFO Links</h3>
+              <h3>Cross Reference &amp; DFO Links</h3>
               <p>CCG Portal</p>
             </div>
           </div>
         </a>
-        
+
         <a class="card-link" href="https://thermofisher.sharepoint.com/:f:/r/sites/collaboration2/ULS-Implementation/Documents/04.%20Customer%20Project%20Files?csf=1&web=1&e=ruADo2" target="_blank" rel="noopener">
           <div class="card">
             <i class="ti ti-external-link ext" aria-hidden="true"></i>

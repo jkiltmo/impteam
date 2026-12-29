@@ -1,33 +1,46 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Parent Child Tool</title>
 
-  <!-- Use xlsx-js-style (supports cell styling in exports) -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.min.js"></script>
-
   <link rel="stylesheet" href="site.css" />
   <script src="nav.js" defer></script>
+  <script src="shared.js" defer></script>
+
+  <style>
+    .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+    .toolbar button { margin-top: 0; }
+  </style>
 </head>
 <body>
-
-
-
   <div class="wrap">
     <h1>Parent Child Reference Tool</h1>
 
-    <h2>1. Data is loaded automatically. Last update <span id="lastUpdate">—</span>.</h2>
-    <div id="status">Loading dataset from GitHub...</div>
+    <h2>1. Data is loaded automatically. Last update: <span id="lastUpdate">—</span></h2>
+    <div id="status" class="status">Loading datasets...</div>
 
-    <h2>2. Enter parent part numbers with no dashes or spaces.</h2>
-    <textarea id="partNumberInput" class="input-area" placeholder="Enter parent part numbers (one per line)"></textarea>
+    <h2>2. Enter parent part numbers <span class="label-note">(dashes, spaces, and case are cleaned automatically)</span></h2>
+    <textarea id="partNumberInput" class="input-area" placeholder="Paste parent part numbers (one per line, or comma/tab separated)"></textarea>
 
-    <h2>3. Results. If line is highlighted there are multiple child part options.</h2>
-    <button id="exportButton" class="button" disabled>Export to Excel</button>
-    <div id="resultsArea">
-      <table id="resultsTable" aria-labelledby="resultsLabel">
+    <h2>3. Results</h2>
+    <div id="statsBar" class="stats-bar"></div>
+
+    <div class="legend">
+      <span class="legend-item"><span class="swatch dup"></span> Multiple child part options</span>
+      <span class="legend-item"><span class="swatch gibco"></span> Gibco alternate</span>
+    </div>
+
+    <div class="toolbar">
+      <button id="exportButton" class="primary" disabled>Export to Excel</button>
+      <button id="copyButton" type="button" class="secondary" disabled>Copy Results</button>
+      <button id="clearButton" type="button" class="secondary">Clear</button>
+    </div>
+
+    <div class="table-scroll">
+      <table id="resultsTable" aria-label="Parent child lookup results">
         <thead>
           <tr>
             <th>Parent Part</th>
@@ -44,313 +57,436 @@
     <h2>4. Discontinued Child Parts</h2>
     <p>If you need to request an "F" code to be removed from a child part, email the Portfolio Manager requesting the code to be removed. This can be found on the Z screen for an item in mainframe, near the bottom right of the screen in the MCS field.</p>
 
-    <h2>5. To request new child parts, complete the form in the link below.</h2>
+    <h2>5. Request New Child Parts</h2>
     <p>
-      <a href="https://app.smartsheet.com/b/form/019d255db7ed7491aae500c0e405900b" target="_blank" class="button">Open Child Creation Form</a>
+      <a href="https://app.smartsheet.com/b/form/019d255db7ed7491aae500c0e405900b" target="_blank" rel="noopener" class="button primary">Open Child Creation Form</a>
     </p>
   </div>
 
   <script>
-    let datasetData = [];
-    let gibcoData = [];
-    let currentResults = [];
+    window.addEventListener('DOMContentLoaded', function () {
+      var Shared = window.ImpShared;
 
-    // Stable data links: replace either CSV on GitHub to update the data.
-    // No need to edit this file. Keep the same column headers in both files.
-    const githubCSVUrl = "https://raw.githubusercontent.com/jkiltmo/impteam/refs/heads/main/childpartscsv.csv";
-    const githubGibcoCSVUrl = "https://raw.githubusercontent.com/jkiltmo/impteam/refs/heads/main/GibcoAlts.csv";
+      var LOCAL_CHILD_CSV = './childpartscsv.csv';
+      var LOCAL_GIBCO_CSV = './GibcoAlts.csv';
+      var GITHUB_CHILD_CSV = 'https://raw.githubusercontent.com/jkiltmo/impteam/refs/heads/main/childpartscsv.csv';
+      var GITHUB_GIBCO_CSV = 'https://raw.githubusercontent.com/jkiltmo/impteam/refs/heads/main/GibcoAlts.csv';
 
-    // Read CSV fields as strings so part numbers such as 01677208 never lose
-    // their leading zeros before the comparison or export happens.
-    function parseCsvText(csvText) {
-      const rows = [];
-      let row = [];
-      let field = '';
-      let inQuotes = false;
+      var statusEl = document.getElementById('status');
+      var partInput = document.getElementById('partNumberInput');
+      var resultsBody = document.getElementById('resultsBody');
+      var statsBar = document.getElementById('statsBar');
+      var exportBtn = document.getElementById('exportButton');
+      var copyBtn = document.getElementById('copyButton');
+      var clearBtn = document.getElementById('clearButton');
 
-      for (let i = 0; i < csvText.length; i++) {
-        const char = csvText[i];
-        const nextChar = csvText[i + 1];
+      var childIndex = new Map();
+      var gibcoIndex = new Map();
+      var totalChildRecords = 0;
+      var totalGibcoRecords = 0;
+      var currentResults = [];
+      var currentDistinctMap = {};
 
-        if (char === '"') {
-          if (inQuotes && nextChar === '"') {
-            field += '"';
-            i++;
+      /* Preserve leading zeros by reading CSV strictly as text */
+      function parseCsvText(csvText) {
+        var rows = [];
+        var row = [];
+        var field = '';
+        var inQuotes = false;
+
+        for (var i = 0; i < csvText.length; i++) {
+          var ch = csvText[i];
+          var next = csvText[i + 1];
+          if (ch === '"') {
+            if (inQuotes && next === '"') { field += '"'; i++; }
+            else inQuotes = !inQuotes;
+          } else if (ch === ',' && !inQuotes) {
+            row.push(field);
+            field = '';
+          } else if (ch === '\n' && !inQuotes) {
+            row.push(field.replace(/\r$/, ''));
+            rows.push(row);
+            row = [];
+            field = '';
           } else {
-            inQuotes = !inQuotes;
+            field += ch;
           }
-        } else if (char === ',' && !inQuotes) {
-          row.push(field);
-          field = '';
-        } else if (char === '\n' && !inQuotes) {
+        }
+        if (field.length > 0 || row.length > 0) {
           row.push(field.replace(/\r$/, ''));
           rows.push(row);
-          row = [];
-          field = '';
-        } else {
-          field += char;
+        }
+        if (!rows.length) return [];
+
+        var headers = rows.shift().map(function (h, idx) {
+          return idx === 0 ? h.replace(/^\uFEFF/, '').trim() : h.trim();
+        });
+
+        return rows
+          .filter(function (vals) { return vals.some(function (v) { return String(v).trim() !== ''; }); })
+          .map(function (vals) {
+            var obj = {};
+            for (var c = 0; c < headers.length; c++) {
+              obj[headers[c]] = vals[c] === undefined ? '' : vals[c];
+            }
+            return obj;
+          });
+      }
+
+      function normalizePartKey(raw) {
+        return String(raw || '').replace(/[\s\-]+/g, '').toUpperCase();
+      }
+
+      function buildIndex(rows) {
+        var map = new Map();
+        for (var i = 0; i < rows.length; i++) {
+          var key = normalizePartKey(rows[i].Parent);
+          if (!key) continue;
+          if (!map.has(key)) map.set(key, []);
+          map.get(key).push(rows[i]);
+        }
+        return map;
+      }
+
+      async function loadCsvWithFallback(localUrl, fallbackUrl) {
+        try {
+          var r = await fetch(localUrl, { cache: 'no-store' });
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return parseCsvText(await r.text());
+        } catch (e) {
+          var r2 = await fetch(fallbackUrl);
+          if (!r2.ok) throw new Error('HTTP ' + r2.status);
+          return parseCsvText(await r2.text());
         }
       }
 
-      if (field.length > 0 || row.length > 0) {
-        row.push(field.replace(/\r$/, ''));
-        rows.push(row);
+      function normalizeDisplay(value) {
+        if (value === undefined || value === null) return 'No Child';
+        var s = String(value).trim();
+        if (s === '' || s.toUpperCase() === 'N/A') return 'No Child';
+        return s;
       }
 
-      if (rows.length === 0) return [];
+      Promise.all([
+        loadCsvWithFallback(LOCAL_CHILD_CSV, GITHUB_CHILD_CSV),
+        loadCsvWithFallback(LOCAL_GIBCO_CSV, GITHUB_GIBCO_CSV)
+      ]).then(function (pair) {
+        var childRows = pair[0];
+        var gibcoRows = pair[1];
+        totalChildRecords = childRows.length;
+        totalGibcoRecords = gibcoRows.length;
+        childIndex = buildIndex(childRows);
+        gibcoIndex = buildIndex(gibcoRows);
 
-      const headers = rows.shift().map((header, index) =>
-        index === 0 ? header.replace(/^\uFEFF/, '').trim() : header.trim()
-      );
-
-      return rows
-        .filter(values => values.some(value => String(value).trim() !== ''))
-        .map(values => headers.reduce((record, header, index) => {
-          record[header] = values[index] === undefined ? '' : values[index];
-          return record;
-        }, {}));
-    }
-
-    function loadCsv(url) {
-      return fetch(url).then(response => {
-        if (!response.ok) throw new Error("Network response was not ok");
-        return response.text();
-      }).then(parseCsvText);
-    }
-
-    Promise.all([loadCsv(githubCSVUrl), loadCsv(githubGibcoCSVUrl)])
-      .then(([childRows, gibcoRows]) => {
-        datasetData = childRows;
-        gibcoData = gibcoRows;
-        document.getElementById('status').className = 'success';
-        document.getElementById('status').textContent =
-          `Datasets loaded successfully! ${datasetData.length} child records and ${gibcoData.length} Gibco alternate records found.`;
-        document.getElementById('exportButton').disabled = false;
+        Shared.setStatus(
+          statusEl,
+          'Datasets loaded: ' + totalChildRecords.toLocaleString() + ' child records and ' + totalGibcoRecords.toLocaleString() + ' Gibco alternate records.',
+          'success'
+        );
         updateResults();
-      })
-      .catch(error => {
-        console.error("Error loading GitHub CSV files:", error);
-        document.getElementById('status').className = 'error';
-        document.getElementById('status').textContent =
-          'Error loading one or more datasets from GitHub. Please check the file URLs and formatting.';
+      }).catch(function (err) {
+        console.error(err);
+        Shared.setStatus(statusEl, 'Error loading datasets. Check your connection or local files.', 'error');
       });
 
-    document.getElementById('partNumberInput').addEventListener('input', updateResults);
+      function parseInputParts(raw) {
+        return String(raw || '')
+          .split(/[\r\n,\t]+/)
+          .map(function (p) { return normalizePartKey(p); })
+          .filter(Boolean);
+      }
 
-    function normalizeDisplay(value) {
-      // Replace N/A with 'No Child' for display per request.
-      if (value === undefined || value === null) return 'No Child';
-      const s = String(value).trim();
-      if (s === '' || s.toUpperCase() === 'N/A') return 'No Child';
-      return s;
-    }
+      function updateResults() {
+        if (totalChildRecords === 0 && totalGibcoRecords === 0) return;
 
-    function updateResults() {
-      if (datasetData.length === 0 && gibcoData.length === 0) return;
+        var searchParts = parseInputParts(partInput.value);
+        currentResults = [];
+        var seen = new Set();
 
-      const searchParts = document.getElementById('partNumberInput').value
-        .split('\n')
-        .map(part => part.trim())
-        .filter(part => part.length > 0);
+        searchParts.forEach(function (searchKey, inputIndex) {
+          var childMatches = childIndex.get(searchKey) || [];
+          var gibcoMatches = gibcoIndex.get(searchKey) || [];
 
-      const resultsBody = document.getElementById('resultsBody');
-      resultsBody.innerHTML = '';
-      currentResults = [];
-      const seen = new Set();
-
-      // Build results (still include inputIndex in dedupe so repeated searches show separately)
-      searchParts.forEach((searchPart, inputIndex) => {
-        const childMatches = datasetData.filter(row =>
-          String(row.Parent).trim() === String(searchPart).trim()
-        );
-        const gibcoMatches = gibcoData.filter(row =>
-          String(row.Parent).trim() === String(searchPart).trim()
-        );
-
-        if (childMatches.length > 0) {
-          childMatches.forEach(match => {
-            const parentKey = String(match.Parent).trim();
-            const childValRaw = match.Child || '';
-            const conversionRaw = match.Conversion || '';
-            const childDescriptionRaw = match['Child Description'] || '';
-            const childUOMRaw = match['Child SU'] || '';
-
-            const result = {
-              parent: parentKey,
-              child: normalizeDisplay(childValRaw),
-              conversion: normalizeDisplay(conversionRaw),
-              childDescription: normalizeDisplay(childDescriptionRaw),
-              childUOM: normalizeDisplay(childUOMRaw),
-              isGibco: false
+          childMatches.forEach(function (match) {
+            var res = {
+              parent: String(match.Parent).trim(),
+              child: normalizeDisplay(match.Child),
+              conversion: normalizeDisplay(match.Conversion),
+              childDescription: normalizeDisplay(match['Child Description']),
+              childUOM: normalizeDisplay(match['Child SU']),
+              isGibco: false,
+              isNoChild: false
             };
-
-            // Keep inputIndex in dedupe key so duplicate input lines produce separate rows
-            const resultKey = JSON.stringify(result) + '::' + inputIndex;
-
-            if (!seen.has(resultKey)) {
-              seen.add(resultKey);
-              currentResults.push(result);
-            }
+            var dedupeKey = JSON.stringify(res) + '::' + inputIndex;
+            if (!seen.has(dedupeKey)) { seen.add(dedupeKey); currentResults.push(res); }
           });
-        }
 
-        // Add Gibco matches after this input part while preserving input order.
-        gibcoMatches.forEach(match => {
-          const parentKey = String(match.Parent).trim();
-          const result = {
-            parent: parentKey,
-            child: normalizeDisplay(match.Child || ''),
-            conversion: normalizeDisplay(match.Conversion || ''),
-            childDescription: normalizeDisplay(match['Child Description'] || ''),
-            childUOM: normalizeDisplay(match['Child SU'] || ''),
-            isGibco: true
-          };
-          const resultKey = JSON.stringify(result) + '::' + inputIndex;
-          if (!seen.has(resultKey)) {
-            seen.add(resultKey);
-            currentResults.push(result);
+          gibcoMatches.forEach(function (match) {
+            var res = {
+              parent: String(match.Parent).trim(),
+              child: normalizeDisplay(match.Child),
+              conversion: normalizeDisplay(match.Conversion),
+              childDescription: normalizeDisplay(match['Child Description']),
+              childUOM: normalizeDisplay(match['Child SU']),
+              isGibco: true,
+              isNoChild: false
+            };
+            var dedupeKey = JSON.stringify(res) + '::' + inputIndex;
+            if (!seen.has(dedupeKey)) { seen.add(dedupeKey); currentResults.push(res); }
+          });
+
+          if (!childMatches.length && !gibcoMatches.length) {
+            var noRes = {
+              parent: searchKey,
+              child: 'No Child',
+              conversion: 'No Child',
+              childDescription: 'No Child',
+              childUOM: 'No Child',
+              isGibco: false,
+              isNoChild: true
+            };
+            var noKey = JSON.stringify(noRes) + '::' + inputIndex;
+            if (!seen.has(noKey)) { seen.add(noKey); currentResults.push(noRes); }
           }
         });
 
-        if (childMatches.length === 0 && gibcoMatches.length === 0) {
-          // No match -> produce a No Child result (and allow duplicates per input line)
-          const noChildResult = {
-            parent: searchPart,
-            child: 'No Child',
-            conversion: 'No Child',
-            childDescription: 'No Child',
-            childUOM: 'No Child',
-            isGibco: false
-          };
-          const noChildKey = JSON.stringify(noChildResult) + '::' + inputIndex;
-          if (!seen.has(noChildKey)) {
-            seen.add(noChildKey);
-            currentResults.push(noChildResult);
+        currentDistinctMap = {};
+        currentResults.forEach(function (r) {
+          if (!currentDistinctMap[r.parent]) currentDistinctMap[r.parent] = new Set();
+          currentDistinctMap[r.parent].add(r.child);
+        });
+
+        renderTable(searchParts.length);
+      }
+
+      function renderTable(searchedCount) {
+        if (!currentResults.length) {
+          statsBar.innerHTML = '';
+          resultsBody.innerHTML = '';
+          exportBtn.disabled = true;
+          copyBtn.disabled = true;
+          return;
+        }
+
+        var matchedCount = currentResults.filter(function (r) { return !r.isNoChild && !r.isGibco; }).length;
+        var gibcoCount = currentResults.filter(function (r) { return r.isGibco; }).length;
+        var noChildCount = currentResults.filter(function (r) { return r.isNoChild; }).length;
+        var multiParents = Object.keys(currentDistinctMap).filter(function (p) { return currentDistinctMap[p].size > 1; }).length;
+
+        var pills = [
+          '<span class="stat-pill">' + searchedCount + ' Searched</span>',
+          '<span class="stat-pill">' + matchedCount + ' Child Matches</span>'
+        ];
+        if (multiParents > 0) pills.push('<span class="stat-pill dup-pill">' + multiParents + ' Multi-Option</span>');
+        if (gibcoCount > 0) pills.push('<span class="stat-pill info-pill">' + gibcoCount + ' Gibco Alt' + (gibcoCount === 1 ? '' : 's') + '</span>');
+        if (noChildCount > 0) pills.push('<span class="stat-pill warn-pill">' + noChildCount + ' No Child</span>');
+        statsBar.innerHTML = pills.join('');
+
+        var rowsHtml = currentResults.map(function (r) {
+          var isMulti = currentDistinctMap[r.parent] && currentDistinctMap[r.parent].size > 1;
+          var cls = r.isGibco ? 'gibco-highlight' : (isMulti ? 'duplicate-highlight' : '');
+          var tdStyle = ' style="mso-number-format:\'\\@\';"';
+          return '<tr class="' + cls + '">' +
+            '<td' + tdStyle + '>' + Shared.escapeHtml(r.parent) + '</td>' +
+            '<td' + tdStyle + '>' + Shared.escapeHtml(r.child) + '</td>' +
+            '<td' + tdStyle + '>' + Shared.escapeHtml(r.conversion) + '</td>' +
+            '<td' + tdStyle + '>' + Shared.escapeHtml(r.childDescription) + '</td>' +
+            '<td' + tdStyle + '>' + Shared.escapeHtml(r.childUOM) + '</td>' +
+            '</tr>';
+        }).join('');
+
+        resultsBody.innerHTML = rowsHtml;
+        exportBtn.disabled = false;
+        copyBtn.disabled = false;
+      }
+
+      function exportValue(val) {
+        return val === 'No Child' ? '' : val;
+      }
+
+      var debounceTimer = null;
+      partInput.addEventListener('input', function () {
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(updateResults, 120);
+      });
+
+      clearBtn.addEventListener('click', function () {
+        partInput.value = '';
+        updateResults();
+      });
+
+      copyBtn.addEventListener('click', async function () {
+        if (!currentResults.length) return;
+
+        var plainLines = ['Parent Part\tChild Part\tConversion\tChild Description\tChild UOM'];
+        var htmlRows = [
+          '<tr>' +
+            '<th style="background:#0f6ab8;color:#ffffff;font-weight:bold;">Parent Part</th>' +
+            '<th style="background:#0f6ab8;color:#ffffff;font-weight:bold;">Child Part</th>' +
+            '<th style="background:#0f6ab8;color:#ffffff;font-weight:bold;">Conversion</th>' +
+            '<th style="background:#0f6ab8;color:#ffffff;font-weight:bold;">Child Description</th>' +
+            '<th style="background:#0f6ab8;color:#ffffff;font-weight:bold;">Child UOM</th>' +
+          '</tr>'
+        ];
+
+        currentResults.forEach(function (r) {
+          var vals = [
+            r.parent,
+            exportValue(r.child),
+            exportValue(r.conversion),
+            exportValue(r.childDescription),
+            exportValue(r.childUOM)
+          ];
+          plainLines.push(vals.join('\t'));
+
+          var isMulti = currentDistinctMap[r.parent] && currentDistinctMap[r.parent].size > 1;
+          var bg = r.isGibco ? 'background:#ddebf7;' : (isMulti ? 'background:#fff3cd;' : '');
+          var tdStyle = 'style="mso-number-format:\'\\@\';' + bg + '"';
+          htmlRows.push('<tr>' + vals.map(function (v) {
+            return '<td ' + tdStyle + '>' + Shared.escapeHtml(v) + '</td>';
+          }).join('') + '</tr>');
+        });
+
+        var plainText = plainLines.join('\n');
+        var htmlDoc = '<html><head><meta charset="utf-8"><style>td,th{mso-number-format:"\\@";}</style></head>' +
+          '<body><table>' + htmlRows.join('') + '</table></body></html>';
+
+        var copied = false;
+        try {
+          if (navigator.clipboard && typeof window.ClipboardItem !== 'undefined') {
+            await navigator.clipboard.write([
+              new ClipboardItem({
+                'text/html': new Blob([htmlDoc], { type: 'text/html' }),
+                'text/plain': new Blob([plainText], { type: 'text/plain' })
+              })
+            ]);
+            copied = true;
           }
+        } catch (e) {}
+
+        if (!copied) {
+          try {
+            var holder = document.createElement('div');
+            holder.style.position = 'fixed';
+            holder.style.left = '-9999px';
+            holder.innerHTML = '<table>' + htmlRows.join('') + '</table>';
+            document.body.appendChild(holder);
+            var sel = window.getSelection();
+            var rng = document.createRange();
+            rng.selectNodeContents(holder);
+            sel.removeAllRanges();
+            sel.addRange(rng);
+            copied = document.execCommand('copy');
+            sel.removeAllRanges();
+            holder.remove();
+          } catch (e2) {}
+        }
+
+        if (copied) {
+          var old = copyBtn.textContent;
+          copyBtn.textContent = 'Copied!';
+          setTimeout(function () { copyBtn.textContent = old; }, 1600);
+        } else {
+          Shared.setStatus(statusEl, 'Clipboard copy was blocked by the browser. Use Export to Excel instead.', 'warning');
         }
       });
 
-      // Determine highlighting: only highlight parents where there are >1 DISTINCT child values
-      const parentToChildSet = {};
-      currentResults.forEach(r => {
-        const p = r.parent;
-        parentToChildSet[p] = parentToChildSet[p] || new Set();
-        // include child string as-is (No Child counts as a distinct value)
-        parentToChildSet[p].add(r.child);
-      });
+      exportBtn.addEventListener('click', function () {
+        if (!currentResults.length) return;
 
-      currentResults.forEach(result => {
-        const row = document.createElement('tr');
-        const distinctChildCount = parentToChildSet[result.parent] ? parentToChildSet[result.parent].size : 1;
-        if (result.isGibco) {
-          row.classList.add('gibco-highlight');
-        } else if (distinctChildCount > 1) {
-          row.classList.add('duplicate-highlight');
-        }
+        var headerRow = ['Parent Part', 'Child Part', 'Conversion', 'Child Description', 'Child UOM'];
+        var aoa = [headerRow].concat(currentResults.map(function (r) {
+          return [
+            r.parent,
+            exportValue(r.child),
+            exportValue(r.conversion),
+            exportValue(r.childDescription),
+            exportValue(r.childUOM)
+          ];
+        }));
 
-        row.innerHTML = `
-          <td>${result.parent}</td>
-          <td>${result.child}</td>
-          <td>${result.conversion}</td>
-          <td>${result.childDescription}</td>
-          <td>${result.childUOM}</td>
-        `;
-        resultsBody.appendChild(row);
-      });
+        var ws = XLSX.utils.aoa_to_sheet(aoa);
+        var range = XLSX.utils.decode_range(ws['!ref']);
 
-      document.getElementById('exportButton').disabled = currentResults.length === 0;
-    }
-
-    document.getElementById('exportButton').addEventListener('click', function () {
-      if (currentResults.length === 0) return;
-
-      const headers = ["parent", "child", "conversion", "childDescription", "childUOM"];
-      const exportResults = currentResults.map(result => {
-        const copy = { ...result };
-        delete copy.isGibco;
-        return copy;
-      });
-      const ws = XLSX.utils.json_to_sheet(exportResults, { header: headers });
-
-      const range = XLSX.utils.decode_range(ws['!ref']);
-
-      // Recreate parent -> distinct child set to match UI highlight rule for export
-      const parentToChildSetForExport = {};
-      currentResults.forEach(r => {
-        parentToChildSetForExport[r.parent] = parentToChildSetForExport[r.parent] || new Set();
-        parentToChildSetForExport[r.parent].add(r.child);
-      });
-
-      for (let r = 1; r <= range.e.r; r++) {
-        const parentCellAddr = XLSX.utils.encode_cell({ r, c: 0 });
-        const parentVal = ws[parentCellAddr] ? ws[parentCellAddr].v : undefined;
-        const result = currentResults[r - 1];
-        const shouldHighlightDuplicate = parentVal && parentToChildSetForExport[parentVal] && parentToChildSetForExport[parentVal].size > 1;
-        const fillColor = result && result.isGibco
-          ? "DDEBF7"
-          : shouldHighlightDuplicate
-            ? "FFF3CD"
-            : null;
-
-        for (let c = 0; c <= range.e.c; c++) {
-          const addr = XLSX.utils.encode_cell({ r, c });
-          if (!ws[addr]) ws[addr] = { t: 's', v: '' };
-          // Force every exported result cell to text so leading zeros survive Excel.
-          ws[addr].t = 's';
-          ws[addr].v = String(ws[addr].v ?? '');
-          ws[addr].z = '@';
-          if (fillColor) {
-            ws[addr].s = {
-              fill: { patternType: "solid", fgColor: { rgb: fillColor } }
+        // Style header row
+        for (var hc = 0; hc <= range.e.c; hc++) {
+          var hAddr = XLSX.utils.encode_cell({ r: 0, c: hc });
+          if (ws[hAddr]) {
+            ws[hAddr].s = {
+              font: { bold: true, color: { rgb: 'FFFFFF' } },
+              fill: { patternType: 'solid', fgColor: { rgb: '0F6AB8' } }
             };
           }
         }
-      }
 
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, "Results");
-      XLSX.writeFile(wb, "matching_parts.xlsx");
-    });
-  </script>
+        // Style data rows and force text format ('@') so leading zeros never get stripped
+        for (var r = 1; r <= range.e.r; r++) {
+          var rec = currentResults[r - 1];
+          var isMulti = currentDistinctMap[rec.parent] && currentDistinctMap[rec.parent].size > 1;
+          var fillRgb = rec.isGibco ? 'DDEBF7' : (isMulti ? 'FFF3CD' : null);
 
-  <script>
-    // Auto-fill the "Last update" date from the CSV file's most recent GitHub commit.
-    // Nothing to maintain here — it updates itself whenever childpartscsv.csv is replaced.
-    (function () {
-      var el = document.getElementById('lastUpdate');
-      if (!el) return;
-      var CACHE_KEY = 'childparts_lastupdate';
-      var MAX_AGE = 15 * 60 * 1000; // don't re-check GitHub more than every 15 min
-      var API = 'https://api.github.com/repos/jkiltmo/impteam/commits?path=childpartscsv.csv&per_page=1';
-      var MONTHS = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
-      var now = Date.now();
-
-      function fmt(iso) {
-        var d = new Date(iso);
-        if (isNaN(d.getTime())) return '';
-        return ('0' + d.getUTCDate()).slice(-2) + MONTHS[d.getUTCMonth()] + d.getUTCFullYear();
-      }
-
-      var cached = null;
-      try { cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); } catch (e) {}
-      if (cached && cached.date) el.textContent = cached.date;
-      if (cached && cached.ts && (now - cached.ts) < MAX_AGE) return; // recent enough, skip the API call
-
-      fetch(API, { headers: { 'Accept': 'application/vnd.github+json' } })
-        .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (data) {
-          if (!data || !data[0] || !data[0].commit) return;
-          var info = data[0].commit.committer || data[0].commit.author || {};
-          var s = fmt(info.date);
-          if (s) {
-            el.textContent = s;
-            try { localStorage.setItem(CACHE_KEY, JSON.stringify({ date: s, ts: now })); } catch (e) {}
+          for (var c = 0; c <= range.e.c; c++) {
+            var addr = XLSX.utils.encode_cell({ r: r, c: c });
+            if (!ws[addr]) ws[addr] = { t: 's', v: '' };
+            ws[addr].t = 's';
+            ws[addr].v = String(ws[addr].v == null ? '' : ws[addr].v);
+            ws[addr].z = '@';
+            if (fillRgb) {
+              ws[addr].s = { fill: { patternType: 'solid', fgColor: { rgb: fillRgb } } };
+            }
           }
-        })
-        .catch(function () {});
-    })();
+        }
+
+        // Auto-fit column widths
+        ws['!cols'] = headerRow.map(function (h, c) {
+          var maxLen = h.length;
+          for (var i = 0; i < currentResults.length; i++) {
+            var v = aoa[i + 1][c] || '';
+            if (v.length > maxLen) maxLen = v.length;
+          }
+          return { wch: Math.min(55, maxLen + 4) };
+        });
+
+        var wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'Results');
+        XLSX.writeFile(wb, 'matching_parts.xlsx');
+      });
+
+      // Auto-fill "Last update" from GitHub commit date
+      (function () {
+        var el = document.getElementById('lastUpdate');
+        if (!el) return;
+        var CACHE_KEY = 'childparts_lastupdate';
+        var MAX_AGE = 15 * 60 * 1000;
+        var API = 'https://api.github.com/repos/jkiltmo/impteam/commits?path=childpartscsv.csv&per_page=1';
+        var MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+        var now = Date.now();
+
+        function fmt(iso) {
+          var d = new Date(iso);
+          if (isNaN(d.getTime())) return '';
+          return ('0' + d.getUTCDate()).slice(-2) + MONTHS[d.getUTCMonth()] + d.getUTCFullYear();
+        }
+
+        var cached = null;
+        try { cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); } catch (e) {}
+        if (cached && cached.date) el.textContent = cached.date;
+        if (cached && cached.ts && (now - cached.ts) < MAX_AGE) return;
+
+        fetch(API, { headers: { Accept: 'application/vnd.github+json' } })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (data) {
+            if (!data || !data[0] || !data[0].commit) return;
+            var info = data[0].commit.committer || data[0].commit.author || {};
+            var s = fmt(info.date);
+            if (s) {
+              el.textContent = s;
+              try { localStorage.setItem(CACHE_KEY, JSON.stringify({ date: s, ts: now })); } catch (e) {}
+            }
+          })
+          .catch(function () {});
+      })();
+    });
   </script>
 </body>
 </html>
-
-
