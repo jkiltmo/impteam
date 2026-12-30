@@ -18,7 +18,7 @@ HOW TO ADD A NEW UPDATE ON GITHUB:
 ### Parent Child Reference Tool
 - Automatically cleans dashes, spaces, and capitalization when pasting part numbers (also supports comma separated pastes).
 - Much faster lookups on large part lists.
-- Added a **Copy Results** button so you can copy/paste straight into Excel without downloading—while keeping leading zeros intact (e.g. `02004217`) and carrying over row highlights.
+- Added a **Copy Results** button so you can copy/paste straight into Excel without downloading while keeping leading zeros intact (e.g. `02004217`) and carrying over row highlights.
 - Added live result counts and a color legend (yellow = multiple child options, blue = Gibco alternate).
 - Improved Excel export formatting: clean column headers, auto-sized widths, and cells with no match are left blank instead of filled with "No Child".
 
@@ -38,7 +38,7 @@ HOW TO ADD A NEW UPDATE ON GITHUB:
 ### Aisle Sign Tool
 - Added a live **17-line counter** with an overflow warning so signs don't spill onto page 2.
 - Added a **Duplicate** button on each sign card (and new signs remember your last-selected template) to quickly make two identical signs for each end of an aisle.
-- Added an **Output Format** choice: individual `.docx` files in a ZIP, or a single combined multi-page Word document per template style for faster printing.
+- Added an **Output Format** choice: individual Word files in a ZIP, or a single combined multi-page Word document per template style for faster printing.
 
 ### Site Document Tool
 - Fixed the **Reset** button blanking out the template dropdown.
