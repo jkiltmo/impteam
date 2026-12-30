@@ -5,18 +5,18 @@ HOW TO ADD A NEW UPDATE ON GITHUB:
      ## Month Day, Year — Short Title
      ### Tool Name
      - What changed in plain English
-3. Click "Commit changes" — the Changelog page updates automatically!
+3. Click "Commit changes" & the Changelog page updates automatically. 
 -->
 
 ## December 30, 2026 — Major Site & Tool Upgrades
 
 ### General / Site-Wide
-- Moved all Word, Excel, and PDF templates directly into the site instead of pulling live from Google Docs (faster generation and fewer network/permission errors).
+- Moved all Word, Excel, and PDF templates directly into the site instead of pulling live from Google Docs (faster generation and fewer errors).
 - Added drag-and-drop file uploads, consistent Reset/Clear buttons, and progress bars across tools.
 - Cleaned up the Home page layout with even card heights, fixed icon spacing, and a dedicated **Billing Tools** section.
 
 ### Parent Child Reference Tool
-- Automatically cleans dashes, spaces, and capitalization when pasting part numbers (also supports comma/tab-separated pastes).
+- Automatically cleans dashes, spaces, and capitalization when pasting part numbers (also supports comma separated pastes).
 - Much faster lookups on large part lists.
 - Added a **Copy Results** button so you can copy/paste straight into Excel without downloading—while keeping leading zeros intact (e.g. `02004217`) and carrying over row highlights.
 - Added live result counts and a color legend (yellow = multiple child options, blue = Gibco alternate).
@@ -27,17 +27,17 @@ HOW TO ADD A NEW UPDATE ON GITHUB:
 - Added an instant **live sign preview** that updates as you select a template, enter Customer/Stockroom/Email, and upload QR codes.
 - Selecting a "no email" template automatically greys out the **Shared Email** field (and warns if a "with email" template is left blank).
 - Duplicate stockroom names now auto-number cleanly in the ZIP instead of overwriting each other (e.g. `Main Hub.docx`, `Main Hub (2).docx`).
-- Added live **QR Preview** thumbnails, a **Swap QR 1 & QR 2** button, and drag-and-drop upload (accepts PNG, JPG, or WebP).
+- Added live **QR Preview** thumbnails, a **Swap QR 1 & QR 2** button, and drag-and-drop upload.
 
 ### BIN Tool
-- Fixed unused label slots on the 24-label sheet—empty spots are now completely blank instead of printing leftover *Unity Lab Services* logos.
-- Added **Skip First N Labels on Page 1** so partial label sheets can be reused easily.
+- Fixed unused label slots on the 24-label sheet; empty spots are now completely blank instead of printing leftover ULS logos.
+- Added **Skip # of Labels on Page 1** so partial label sheets can be reused easily.
 - Added optional custom output filename and an **auto-shrink font** toggle so longer BIN names fit cleanly on one label.
 - Added live BIN/page/blank-slot counts, duplicate detection with a **Remove Duplicates** button, and fixed multi-page table alignment.
 
 ### Aisle Sign Tool
 - Added a live **17-line counter** with an overflow warning so signs don't spill onto page 2.
-- Added a **Duplicate** button on each sign card (and new signs remember your last-selected template).
+- Added a **Duplicate** button on each sign card (and new signs remember your last-selected template) to quickly make two identical signs for each end of an aisle.
 - Added an **Output Format** choice: individual `.docx` files in a ZIP, or a single combined multi-page Word document per template style for faster printing.
 
 ### Site Document Tool
@@ -59,4 +59,4 @@ HOW TO ADD A NEW UPDATE ON GITHUB:
 ### Billing Tools (RGN, CRL, ABB)
 - Added an instant on-page **Billing Summary Preview** table when you upload an Excel report so you can verify invoices, subtotals, grand totals, and skipped rows before downloading.
 - Fixed invoice pairing and calculation bugs (no longer relies on splitting filenames, consistent row filtering between cover pages and detail PDFs, and fixed hardcoded column lookups).
-- Added calendar date pickers with selectable date format (`MM/DD/YYYY` or `YYYY-MM-DD`), consistent progress bars and **Clear** buttons, and a **Flatten cover page form fields** option so totals display and print cleanly in all PDF viewers.
+- Added calendar date pickers with selectable date format (`MM/DD/YYYY` or `YYYY-MM-DD`), consistent progress bars and **Clear** buttons, and a **Lock cover page form fields** option so totals display and print cleanly in all PDF viewers.
