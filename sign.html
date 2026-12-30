@@ -144,11 +144,11 @@
 <body>
   <div class="wrap">
     <h1>Signage Tool</h1>
-    <p class="small">Choose a sign template, fill in customer &amp; stockroom details, upload your QR Tiger QR images, and click <strong>Generate Signs</strong>.</p>
+    <p class="small">Choose a sign template, fill in customer &amp; stockroom details, upload your QR codes from QR Tiger, and click <strong>Generate Signs</strong>.</p>
 
     <label for="templateSelect">Saved Templates</label>
     <select id="templateSelect">
-      <option value="">— Choose a saved template —</option>
+      <option value=""> - Choose a saved template - </option>
       <option value="hands-email">Hands with email</option>
       <option value="hands-no-email">Hands no email</option>
       <option value="vials-email">Vials with email</option>
@@ -157,7 +157,7 @@
       <option value="safety-no-email">Safety no email</option>
     </select>
 
-    <label>Template Preview <span class="label-note">(updates live as you fill out the form)</span></label>
+    <label>Template Preview <span class="label-note"></span></label>
     <div class="previewBox">
       <div id="previewEmpty" class="preview-placeholder">Choose a template above to preview it.</div>
       <div id="signSheet" class="sign-sheet" style="display:none;" aria-label="Live sign preview">
@@ -200,7 +200,7 @@
       </label>
     </div>
 
-    <label for="stockroomInput">Stockroom Names <span class="label-note">(one per line — creates one sign per stockroom)</span></label>
+    <label for="stockroomInput">Stockroom Names <span class="label-note">(one per line - creates one sign per stockroom)</span></label>
     <textarea id="stockroomInput" placeholder="Stockroom A&#10;Stockroom B"></textarea>
     <div id="stockStats" class="stats-bar"></div>
 
