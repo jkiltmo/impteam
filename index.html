@@ -26,6 +26,26 @@
     .header-inner h1 { margin: 0; font-size: 28px; font-weight: 700; }
     .header-inner p { margin: 6px 0 0; opacity: 0.92; font-size: 14.5px; }
 
+    .changelog-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 10px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.34);
+      color: #ffffff;
+      text-decoration: none;
+      font-size: 13.5px;
+      font-weight: 600;
+      transition: background .15s ease, transform .12s ease;
+    }
+    .changelog-pill:hover {
+      background: rgba(255, 255, 255, 0.28);
+      transform: translateY(-1px);
+    }
+
     main {
       max-width: 1040px;
       margin: 22px auto 40px;
@@ -100,6 +120,10 @@
   <header>
     <div class="header-inner">
       <h1>Implementation Team Tools</h1>
+      <a class="changelog-pill" href="changelog.html" id="changelogLink">
+        <i class="ti ti-sparkles" aria-hidden="true"></i>
+        <span id="changelogLabel">What's New / Changelog</span>
+      </a>
     </div>
   </header>
 
@@ -343,5 +367,19 @@
 
   </main>
 
+  <script>
+    // Auto-display the latest changelog date in the header pill
+    fetch('./changelog.md', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.text() : ''; })
+      .then(function (md) {
+        var cleaned = md.replace(/<!--[\s\S]*?-->/g, '');
+        var m = cleaned.match(/^##\s+([^\r\n—–-]+)/m);
+        if (m && m[1]) {
+          var el = document.getElementById('changelogLabel');
+          if (el) el.textContent = "What's New · Updated " + m[1].trim();
+        }
+      })
+      .catch(function () {});
+  </script>
 </body>
 </html>

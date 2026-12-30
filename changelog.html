@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Changelog — Implementation Team Tools</title>
+
+  <link rel="stylesheet" href="site.css" />
+  <script src="nav.js" defer></script>
+  <script src="shared.js" defer></script>
+
+  <style>
+    .changelog-intro {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .changelog-intro h1 { margin: 0; }
+    .release-card {
+      background: #ffffff;
+      color: #1f2937;
+      border-radius: 10px;
+      padding: 20px 24px;
+      margin-top: 16px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+    }
+    .release-header {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding-bottom: 10px;
+      border-bottom: 2px solid #e2e8f0;
+      margin-bottom: 14px;
+    }
+    .release-date {
+      background: #1789e0;
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 0.85rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .release-title {
+      font-size: 1.18rem;
+      font-weight: 700;
+      color: #0f172a;
+      margin: 0;
+    }
+    .tool-section { margin-top: 14px; }
+    .tool-section:first-of-type { margin-top: 0; }
+    .tool-section h3 {
+      margin: 0 0 6px 0;
+      font-size: 0.98rem;
+      font-weight: 700;
+      color: #0f6ab8;
+    }
+    .tool-section ul {
+      margin: 0;
+      padding-left: 20px;
+      line-height: 1.55;
+      font-size: 0.93rem;
+      color: #334155;
+    }
+    .tool-section li { margin-bottom: 4px; }
+    .tool-section code {
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 0.88em;
+      font-family: Consolas, "Courier New", monospace;
+    }
+    .empty-msg {
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 8px;
+      padding: 16px;
+      color: #eaf6ff;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="changelog-intro">
+      <div>
+        <h1>What's New / Changelog</h1>
+        <p class="small" style="margin-bottom:0;">Recent updates and improvements across the Implementation Team Tools.</p>
+      </div>
+      <a href="index.html" class="button secondary small-btn">← Back to Home</a>
+    </div>
+
+    <div id="status" class="status">Loading changelog...</div>
+    <div id="releases"></div>
+  </div>
+
+  <script>
+    window.addEventListener('DOMContentLoaded', function () {
+      var Shared = window.ImpShared;
+      var statusEl = document.getElementById('status');
+      var releasesEl = document.getElementById('releases');
+
+      Shared.warnIfFileProtocol(statusEl);
+
+      function formatInline(raw) {
+        var safe = Shared.escapeHtml(raw);
+        // Inline `code`
+        safe = safe.replace(/`([^`]+)`/g, '<code>$1</code>');
+        // **bold**
+        safe = safe.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+        // *italic*
+        safe = safe.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+        return safe;
+      }
+
+      function parseChangelog(md) {
+        // Strip HTML comments
+        var cleaned = String(md || '').replace(/<!--[\s\S]*?-->/g, '');
+        var lines = cleaned.split(/\r?\n/);
+        var releases = [];
+        var curRelease = null;
+        var curSection = null;
+
+        lines.forEach(function (rawLine) {
+          var line = rawLine.trim();
+          if (!line) return;
+
+          if (/^##\s+/.test(line)) {
+            var heading = line.replace(/^##\s+/, '').trim();
+            var parts = heading.split(/\s+[—–-]\s+/);
+            curRelease = {
+              date: parts[0] || heading,
+              title: parts.slice(1).join(' — ') || '',
+              sections: []
+            };
+            releases.push(curRelease);
+            curSection = null;
+          } else if (/^###\s+/.test(line)) {
+            if (!curRelease) {
+              curRelease = { date: 'Updates', title: '', sections: [] };
+              releases.push(curRelease);
+            }
+            curSection = { name: line.replace(/^###\s+/, '').trim(), items: [] };
+            curRelease.sections.push(curSection);
+          } else if (/^[-*]\s+/.test(line)) {
+            if (!curRelease) {
+              curRelease = { date: 'Updates', title: '', sections: [] };
+              releases.push(curRelease);
+            }
+            if (!curSection) {
+              curSection = { name: 'Updates', items: [] };
+              curRelease.sections.push(curSection);
+            }
+            curSection.items.push(line.replace(/^[-*]\s+/, '').trim());
+          }
+        });
+
+        return releases;
+      }
+
+      function renderReleases(releases) {
+        if (!releases.length) {
+          releasesEl.innerHTML = '<div class="empty-msg">No changelog entries found yet.</div>';
+          return;
+        }
+        releasesEl.innerHTML = releases.map(function (rel) {
+          var sectionsHtml = rel.sections.map(function (sec) {
+            var lis = sec.items.map(function (it) { return '<li>' + formatInline(it) + '</li>'; }).join('');
+            return '<div class="tool-section">' +
+              '<h3>' + Shared.escapeHtml(sec.name) + '</h3>' +
+              '<ul>' + lis + '</ul>' +
+              '</div>';
+          }).join('');
+
+          return '<article class="release-card">' +
+            '<div class="release-header">' +
+              '<span class="release-date">' + Shared.escapeHtml(rel.date) + '</span>' +
+              (rel.title ? '<h2 class="release-title">' + Shared.escapeHtml(rel.title) + '</h2>' : '') +
+            '</div>' +
+            sectionsHtml +
+            '</article>';
+        }).join('');
+      }
+
+      fetch('./changelog.md', { cache: 'no-store' })
+        .then(function (r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.text();
+        })
+        .then(function (md) {
+          var releases = parseChangelog(md);
+          renderReleases(releases);
+          Shared.setStatus(statusEl, '');
+        })
+        .catch(function (err) {
+          console.error(err);
+          Shared.setStatus(statusEl, 'Could not load changelog.md (' + (err && err.message ? err.message : err) + ').', 'error');
+        });
+    });
+  </script>
+</body>
+</html>
