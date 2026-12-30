@@ -13,7 +13,7 @@
 <body>
   <div class="wrap">
     <h1>BIN Tool</h1>
-    <p class="small">Paste one BIN per line, then click <strong>Download BIN Sheet</strong>. Unused spots on the page are completely cleared (no extra "Unity Lab Services" logos printed on empty labels).</p>
+    <p class="small">Paste one BIN per line, then click <strong>Download BIN Sheet</strong>.</p>
 
     <label for="input">BIN Locations <span class="label-note">(one per line, 24 labels per sheet)</span></label>
     <textarea id="input" placeholder="A1-01&#10;A1-02&#10;A1-03"></textarea>
@@ -21,7 +21,7 @@
     <div id="statsBar" class="stats-bar"></div>
 
     <div class="row">
-      <label>Skip First N Labels on Page 1 <span class="label-note">(0–23, for reusing partial sheets)</span>
+      <label>Skip # of Labels on Page 1 <span class="label-note">(for reusing partial sheets)</span>
         <input id="skipCount" type="number" min="0" max="23" value="0" />
       </label>
       <label>Output Filename <span class="label-note">(optional)</span>
